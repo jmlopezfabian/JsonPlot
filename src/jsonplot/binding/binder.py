@@ -107,6 +107,7 @@ def bind(spec: Spec, df: pd.DataFrame) -> tuple[BoundSpec | None, list[SpecError
 
     needs_agg = _check_aggregation(spec, cap, channels, frame, errors)
     _check_cardinality(channels, errors)
+    _check_limit(spec, cap, channels, errors)
 
     if errors:
         return None, errors
@@ -289,6 +290,56 @@ def _check_cardinality(channels, errors) -> None:
             Code.CARDINALITY_TOO_HIGH, "encoding.x.field",
             f"'{x.field}' has {x.n_unique} categories on the x axis",
             hint="use data.limit to keep the first N, or group with time_unit/bin",
+        ))
+
+
+def limit_role(channels: dict[str, BoundChannel]) -> str | None:
+    """The channel whose categories `data.limit` counts: x, else the first one
+    drawn from a column. The transform stage asks the same question, here."""
+    if "x" in channels and channels["x"].field is not None:
+        return "x"
+    return next((r for r, ch in channels.items() if ch.field is not None), None)
+
+
+def _check_limit(spec: Spec, cap: Capability, channels, errors) -> None:
+    """`limit` keeps the first N categories, not N rows.
+
+    On a continuous axis every distinct value is a "category", so the limit
+    cuts the axis wherever the Nth value happens to fall and the chart still
+    looks complete. Asking for 500 points of a scatter drew the lowest 500
+    x values: the range stopped well short of the real maximum, without a
+    word. Refused unless the cut is one the contract states:
+    - charts that draw one mark per row (scatter, hist…) have no categories
+      to count, so there is no N that means anything;
+    - charts that aggregate do, so there the limit stands as long as a `sort`
+      says which end of the axis to keep ("-x": the latest N).
+    """
+    n = spec.data.limit
+    role = limit_role(channels)
+    if not n or role is None:
+        return
+    ch = channels[role]
+    if ch.type not in ("quantitative", "temporal") or ch.bin is not None \
+            or ch.time_unit is not None:
+        return
+    thin = ("to show fewer points, sample or filter the DataFrame before "
+            "plotting; to show part of the range, use a 'between' filter in "
+            "data.filters")
+    if not cap.aggregates:
+        errors.append(SpecError(
+            Code.INVALID_VALUE, "data.limit",
+            f"'limit' keeps the first {n} distinct values of '{ch.field}', not "
+            f"{n} rows; on a continuous {role} axis in a '{spec.viz_type}' that "
+            f"silently cuts the range short",
+            hint=f"drop 'limit': {thin}",
+        ))
+    elif spec.data.sort is None:
+        errors.append(SpecError(
+            Code.INVALID_VALUE, "data.limit",
+            f"with no 'sort', 'limit' keeps the {n} lowest values of "
+            f"'{ch.field}' and silently cuts the rest of the {role} axis",
+            hint=f"add a 'sort' that says which {n} to keep (\"-x\" for the "
+                 f"last {n}, \"-y\" for the top {n}), or drop 'limit': {thin}",
         ))
 
 

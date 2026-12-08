@@ -117,3 +117,48 @@ def test_errors_are_serializable(df):
     with_suggestion = validate({"viz_type": "bar", "x_axis": "regio",
                                 "y_axis": "revenue", "agg": "sum"}, df)[0].to_dict()
     assert with_suggestion["did_you_mean"][0] == "region"
+
+
+# -- data.limit counts categories, not rows ----------------------------------
+
+
+def test_limit_on_a_scatter_is_refused_rather_than_cutting_the_range(df):
+    # the real run: "limit": 500 to lighten a scatter drew the 500 lowest x
+    # values and stopped the axis well short of its maximum, without a word
+    errs = [e for e in validate({"viz_type": "scatter", "x_axis": "price",
+                                 "y_axis": "revenue", "limit": 500}, df)
+            if e.path == "data.limit"]
+    assert [e.code for e in errs] == [Code.INVALID_VALUE]
+    assert "not 500 rows" in errs[0].message
+    assert "sample" in errs[0].hint
+
+
+def test_limit_on_a_histogram_is_refused(df):
+    assert Code.INVALID_VALUE in codes(
+        {"viz_type": "hist", "x_axis": "price", "limit": 10}, df)
+
+
+def test_limit_on_a_box_with_no_x_is_refused(df):
+    # with no x the limit would count the values of y itself
+    assert Code.INVALID_VALUE in codes(
+        {"viz_type": "box", "y_axis": "revenue", "limit": 10}, df)
+
+
+def test_limit_on_a_continuous_line_needs_a_sort(df):
+    spec = {"viz_type": "line", "x_axis": "date", "y_axis": "revenue",
+            "agg": "sum", "limit": 30}
+    err = error(spec, df, Code.INVALID_VALUE)
+    assert err.path == "data.limit"
+    assert '"-x"' in err.hint
+    assert validate({**spec, "sort": "-x"}, df) == []  # the latest 30: stated
+
+
+def test_limit_still_counts_categories_where_there_are_some(df):
+    assert validate({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue",
+                     "agg": "sum", "limit": 2}, df) == []
+    assert validate({"viz_type": "box", "x_axis": "region", "y_axis": "revenue",
+                     "limit": 2}, df) == []
+    assert validate({"viz_type": "line", "x_axis": "date", "y_axis": "revenue",
+                     "agg": "sum", "encoding": {"x": {"field": "date",
+                                                      "time_unit": "month"}},
+                     "limit": 3}, df) == []
