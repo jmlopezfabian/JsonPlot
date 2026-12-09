@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from ..binding.binder import BoundChannel, BoundSpec
+from ..binding.binder import BoundChannel, BoundSpec, limit_role
 from . import ops
 
 #: Fixed order of application. Changing it changes results, so it lives here
@@ -114,7 +114,7 @@ def _limit(pf: pd.DataFrame, bound: BoundSpec) -> pd.DataFrame:
     n = bound.spec.data.limit
     if not n:
         return pf
-    key = "x" if "x" in pf.columns else next(iter(pf.columns), None)
+    key = limit_role(bound.channels)  # the role the binder checked the limit on
     return pf if key is None else ops.limit_categories(pf, key, n)
 
 
