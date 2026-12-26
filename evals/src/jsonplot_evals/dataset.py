@@ -67,7 +67,7 @@ class Dataset:
         return list(dict.fromkeys(i.split for i in self.items))
 
 
-def load(version: str = "v1") -> Dataset:
+def load(version: str = "v2") -> Dataset:
     base = DATA / version
     if not base.is_dir():
         available = sorted(p.name for p in DATA.iterdir() if p.is_dir())

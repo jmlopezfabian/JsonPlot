@@ -37,7 +37,7 @@ where a `mean` was asked for does not. Where they disagree, the mismatch codes
 (`WRONG_AGGREGATE`, `WRONG_FIELD`, `WRONG_ORDER`, …) come from comparing the
 resolved contracts, so an ablation can say which mistake came back.
 
-17 of the 144 requests cannot be drawn at all. There a rejection is the right
+15 of the 144 requests in dataset v2 cannot be drawn at all. There a rejection is the right
 outcome and is scored as one.
 
 ## The gate
@@ -57,6 +57,10 @@ uv run evals run --live --conditions only:types,channels,rules
 description, which ablates like a section though it is prepended rather than
 being one. Removing every section is refused: `include=()` means *every* section
 to the briefing, so that condition would quietly measure the whole document.
+
+The recorded ablation is of the 0.1 briefing on dataset v1, and `evals ablation`
+reads that one unless told otherwise. It has not been re-run for 0.2: seventeen
+conditions of 144 requests is hours of model time.
 
 ## Tracing to Langfuse
 

@@ -171,6 +171,10 @@ def _differences(pred: _Resolved, gold: _Resolved, check: dict) -> list[dict]:
         found.append(_issue(WRONG_VIZ_TYPE, "viz_type",
                             f"expected `{g.viz_type}`, got `{p.viz_type}`"))
 
+    if _layers(p) != _layers(g):
+        found.append(_issue(WRONG_CHANNELS, "layers",
+                            f"expected layers {_layers(g)}, got {_layers(p)}"))
+
     ordered = g.data.sort is not None
     if not _same_frame(pred.frame, gold.frame, ordered):
         explained = _explain(p, g)
@@ -229,6 +233,11 @@ def _explain(p: Spec, g: Spec) -> list[dict]:
         found.append(_issue(WRONG_ORDER, "data.sort",
                             "the order the request asked for is not the one drawn"))
     return found
+
+
+def _layers(spec: Spec) -> list[tuple]:
+    return [(la.viz_type, la.axis, la.y.field, la.y.aggregate)
+            for la in spec.layers or []]
 
 
 def _same_frame(a: pd.DataFrame, b: pd.DataFrame, ordered: bool) -> bool:

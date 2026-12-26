@@ -8,6 +8,15 @@ All notable changes to `jsonplot` are listed here. The format follows
 
 ### Added
 
+- `heatmap` chart type (matplotlib and seaborn); `mark: "rect"` translates to it.
+- `domain: [min, max]` on `x` and `y`, also from Vega-Lite's `scale.domain`.
+- `style.reference_lines`.
+- `layers`: up to three more measures over a bar, line or area chart, with an
+  optional right-hand axis (matplotlib).
+- `jp.register(..., capability=Capability(...))` and `jp.unregister`: chart types
+  from outside the package.
+- `color.scheme`, `bin.step`, colour on matplotlib box plots, and `annotate` on
+  lines and areas now do what they say.
 - `py.typed`: type checkers now read the annotations of the installed package.
 - PyPI metadata: keywords, classifiers and project links.
 - Publishing to PyPI from a GitHub release, with Trusted Publishing.
@@ -17,11 +26,25 @@ All notable changes to `jsonplot` are listed here. The format follows
 
 ### Changed
 
+- **Contracts that used to be drawn wrong are now rejected.** Unknown `sort`,
+  `theme`, `palette` or `scheme`; a log scale over values that are not positive;
+  stacked means; `stacked` on seaborn; an aggregate on a scatter; and any other
+  option the chosen chart cannot honour. A contract that validated on 0.1 may
+  not on 0.2.
+- `spec.models.VizType` is gone: chart types are checked against the registry.
 - The oldest versions supported are pandas 2.2.2, matplotlib 3.9 and, for the
   extra, Streamlit 1.40. The ones before were allowed but did not work.
 - The version is read from `jsonplot.__version__`.
 - The source distribution holds only the library, the README, the changelog and
   the licence.
+
+### Fixed
+
+- The worked example in the briefing described a chart its contract did not draw.
+- Figures are closed after exporting to PNG, SVG or base64.
+- Lines over a sorted categorical axis no longer double back on themselves.
+- A `$` in a title or label is a dollar sign, not the start of a formula.
+- The CLI no longer blanks non-date values in a column that starts with dates.
 
 ## [0.1.0]
 

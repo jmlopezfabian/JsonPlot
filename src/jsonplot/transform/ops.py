@@ -3,6 +3,8 @@ Series-to-Series) function with no knowledge of matplotlib."""
 
 from __future__ import annotations
 
+import datetime as dt
+
 import numpy as np
 import pandas as pd
 
@@ -34,31 +36,99 @@ def filter_mask(df: pd.DataFrame, f: Filter) -> pd.Series:
     s = df[f.field]
     v = f.value
     match f.op:
-        case "eq":      return s == v
-        case "ne":      return s != v
+        case "eq":      return s == _coerce(s, v)
+        case "ne":      return s != _coerce(s, v)
         case "gt":      return s > _coerce(s, v)
         case "gte":     return s >= _coerce(s, v)
         case "lt":      return s < _coerce(s, v)
         case "lte":     return s <= _coerce(s, v)
-        case "in":      return s.isin(v)
-        case "not_in":  return ~s.isin(v)
+        case "in":      return s.isin([_coerce(s, item) for item in v])
+        case "not_in":  return ~s.isin([_coerce(s, item) for item in v])
         case "between": return s.between(_coerce(s, v[0]), _coerce(s, v[1]))
-        case "contains":return s.astype("string").str.contains(str(v), case=False, na=False)
+        case "contains":return _dates(s).astype("string").str.contains(
+            str(v), case=False, na=False, regex=False)
         case "isnull":  return s.isna()
         case "notnull": return s.notna()
     raise ValueError(f"filter operator not implemented: {f.op}")
 
 
 def _coerce(s: pd.Series, v):
-    """Lets a date column be compared against the string '2024-01-01'."""
+    """Lets a date column be compared against the string '2024-01-01', and a
+    column of periods against any date: the period it falls in."""
+    if isinstance(s.dtype, pd.PeriodDtype) and isinstance(v, (str, dt.date, np.datetime64)):
+        return pd.Period(v, freq=s.dtype.freq)
     if pd.api.types.is_datetime64_any_dtype(s) and isinstance(v, str):
-        return pd.Timestamp(v)
+        stamp = pd.Timestamp(v)
+        zone = s.dt.tz
+        if zone is not None:  # a date with no zone is a date where the data is
+            # midnight may not exist, or happen twice, the day clocks change
+            return (stamp.tz_localize(zone, ambiguous=True, nonexistent="shift_forward")
+                    if stamp.tzinfo is None else stamp)
+        return stamp if stamp.tzinfo is None else stamp.tz_convert("UTC").tz_localize(None)
     return v
+
+
+def _dates(s: pd.Series) -> pd.Series:
+    return s.dt.to_timestamp() if isinstance(s.dtype, pd.PeriodDtype) else s
+
+
+def periods_to_dates(df: pd.DataFrame) -> pd.DataFrame:
+    """Period columns as the date each period starts on, which is how they are
+    drawn; pandas will not compare or bucket them as they come."""
+    periods = [i for i, dtype in enumerate(df.dtypes) if isinstance(dtype, pd.PeriodDtype)]
+    if not periods:
+        return df
+    df = df.copy()
+    for i in periods:
+        df.isetitem(i, _dates(df.iloc[:, i]))
+    return df
+
+
+def plain_numbers(pf: pd.DataFrame) -> pd.DataFrame:
+    """Nullable numeric columns as numpy ones: matplotlib has no `pd.NA`."""
+    for col in pf.columns:
+        s = pf[col]
+        if (pd.api.types.is_extension_array_dtype(s.dtype)
+                and pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s)):
+            pf = pf.assign(**{col: s.to_numpy(float, na_value=np.nan) if s.isna().any()
+                              else s.to_numpy()})
+    return pf
 
 
 def rows_removed(df: pd.DataFrame, f: Filter) -> int:
     """How many rows a filter drops on its own. For the EMPTY_RESULT hint."""
     return int((~filter_mask(df, f)).sum())
+
+
+# --------------------------------------------------------------------------
+# Positions on an axis
+# --------------------------------------------------------------------------
+
+
+def axis_number(value) -> float:
+    """A `domain` bound, reference value or date as a number to compare: itself,
+    or days since 1970 (what a date axis counts in). Raises `ValueError`."""
+    if isinstance(value, (str, pd.Timestamp, np.datetime64)):
+        stamp = (pd.to_datetime(value, format="ISO8601") if isinstance(value, str)
+                 else pd.Timestamp(value))
+        if pd.isna(stamp):
+            raise ValueError(f"not a date: {value!r}")
+        if stamp.tzinfo is not None:
+            stamp = stamp.tz_convert("UTC").tz_localize(None)
+        return (stamp - pd.Timestamp("1970-01-01")) / pd.Timedelta("1D")
+    number = float(value)
+    if not np.isfinite(number):
+        raise ValueError(f"not a finite number: {value!r}")
+    return number
+
+
+def axis_numbers(s: pd.Series) -> np.ndarray:
+    """`axis_number` over a whole column."""
+    if pd.api.types.is_datetime64_any_dtype(s):
+        if s.dt.tz is not None:
+            s = s.dt.tz_convert("UTC").dt.tz_localize(None)
+        return ((s - pd.Timestamp("1970-01-01")) / pd.Timedelta("1D")).to_numpy(float)
+    return s.to_numpy(dtype=float, na_value=np.nan)
 
 
 # --------------------------------------------------------------------------
@@ -74,20 +144,33 @@ def apply_time_unit(s: pd.Series, unit: str) -> pd.Series:
     return s.dt.to_period(_PERIOD[unit]).dt.to_timestamp()
 
 
+def bin_edges(s: pd.Series, spec: Bin) -> np.ndarray:
+    """The interval boundaries `bin` asks for: every `step`, aligned to its
+    multiples, or else `maxbins` equal parts of the range."""
+    values = s.dropna()
+    if not spec.step:
+        return np.histogram_bin_edges(values, bins=spec.maxbins)
+    lo = np.floor(values.min() / spec.step) * spec.step
+    # the tolerance keeps float noise (0.3 / 0.1) from adding an empty bin
+    count = max(int(np.ceil((values.max() - lo) / spec.step - 1e-9)), 1)
+    edges = lo + spec.step * np.arange(count + 1)
+    # and may leave either end just inside the data
+    edges[0], edges[-1] = min(edges[0], values.min()), max(edges[-1], values.max())
+    return edges
+
+
 def apply_bin(s: pd.Series, spec: Bin) -> pd.Series:
     """Discretize into intervals and return each interval's midpoint.
 
     Returning the center (rather than the interval label) keeps the axis
     quantitative, which is what every renderer expects.
     """
-    if spec.step:
-        lo = np.floor(s.min() / spec.step) * spec.step
-        hi = np.ceil(s.max() / spec.step) * spec.step + spec.step
-        edges = np.arange(lo, hi, spec.step)
-    else:
-        edges = np.histogram_bin_edges(s.dropna(), bins=spec.maxbins)
-    cut = pd.cut(s, bins=edges, include_lowest=True)
-    return cut.map(lambda iv: iv.mid if isinstance(iv, pd.Interval) else np.nan).astype(float)
+    if s.dropna().empty:
+        return s.astype(float)
+    edges = bin_edges(s, spec)
+    # from the edges themselves: the intervals `cut` returns are rounded
+    middles = pd.Series((edges[:-1] + edges[1:]) / 2)
+    return pd.cut(s, bins=edges, include_lowest=True, labels=False).map(middles).astype(float)
 
 
 # --------------------------------------------------------------------------
@@ -134,7 +217,13 @@ def _apply_one(df: pd.DataFrame, col: str, agg: str):
 def sort_frame(df: pd.DataFrame, by: str, order: str) -> pd.DataFrame:
     if by not in df.columns:
         return df
-    return df.sort_values(by, ascending=(order == "asc"), kind="stable")
+    ascending = order == "asc"
+    try:
+        return df.sort_values(by, ascending=ascending, kind="stable")
+    except TypeError:
+        # a column mixing text and numbers has no order of its own
+        return df.sort_values(by, ascending=ascending, kind="stable",
+                              key=lambda s: s.astype(str))
 
 
 def limit_categories(df: pd.DataFrame, key: str, n: int) -> pd.DataFrame:

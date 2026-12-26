@@ -12,10 +12,16 @@ from typing import Annotated, Any, Literal
 from pydantic import (
     AliasChoices,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
+    WithJsonSchema,
+    field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
+
+from .capabilities import CAPABILITIES
 
 # --------------------------------------------------------------------------
 # Vocabulary
@@ -25,8 +31,8 @@ ChannelType = Literal["quantitative", "nominal", "ordinal", "temporal"]
 Aggregate = Literal["sum", "mean", "median", "min", "max", "count", "nunique", "std"]
 TimeUnit = Literal["day", "week", "month", "quarter", "year"]
 ScaleType = Literal["linear", "log", "symlog"]
-VizType = Literal["bar", "line", "area", "scatter", "hist", "box", "violin"]
 Backend = Literal["matplotlib", "seaborn"]
+LayerType = Literal["bar", "line", "area", "scatter"]
 FilterOp = Literal[
     "eq", "ne", "gt", "gte", "lt", "lte",
     "in", "not_in", "between", "contains", "isnull", "notnull",
@@ -41,6 +47,26 @@ class _Strict(BaseModel):
     instead of having its key silently ignored."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+# --------------------------------------------------------------------------
+# Positions on a continuous axis
+# --------------------------------------------------------------------------
+
+
+def _position(v: Any) -> Any:
+    """A place on a continuous axis: a number, or an ISO date as a string."""
+    if isinstance(v, bool) or not (v is None or isinstance(v, (int, float, str))):
+        raise ValueError(f"expected a number or an ISO date, not {v!r}")
+    return v
+
+
+Position = Annotated[
+    Any,
+    BeforeValidator(_position),
+    WithJsonSchema({"anyOf": [{"type": "number"}, {"type": "string"},
+                              {"type": "null"}]}),
+]
 
 
 # --------------------------------------------------------------------------
@@ -80,6 +106,10 @@ class Channel(_Strict):
     bin: Bin | None = None
     time_unit: TimeUnit | None = None
     scale: ScaleType | None = None
+    domain: list[Position] | None = Field(
+        default=None, min_length=2, max_length=2,
+        description="[min, max] of a continuous x or y axis; either may be null.",
+    )
     title: str | None = Field(default=None, description="Axis or legend label.")
 
     @model_validator(mode="before")
@@ -185,8 +215,37 @@ class DataOps(_Strict):
 
 
 # --------------------------------------------------------------------------
+# Layers
+# --------------------------------------------------------------------------
+
+
+class Layer(_Strict):
+    """A second measure drawn over the base chart, on the same x axis."""
+
+    viz_type: LayerType
+    y: Channel
+    axis: Literal["left", "right"] = "left"
+
+
+# --------------------------------------------------------------------------
 # Presentation and output
 # --------------------------------------------------------------------------
+
+
+class ReferenceLine(_Strict):
+    """A line across the chart at one value. `axis` names the channel, not the
+    screen: on a horizontal chart a "y" line stands upright."""
+
+    axis: Literal["x", "y"] = "y"
+    value: Position
+    label: str | None = None
+
+    @field_validator("value")
+    @classmethod
+    def _not_null(cls, v: Any) -> Any:
+        if v is None:
+            raise ValueError("a reference line needs a 'value'")
+        return v
 
 
 class Style(_Strict):
@@ -203,6 +262,7 @@ class Style(_Strict):
     stacked: bool = False
     orientation: Literal["vertical", "horizontal"] = "vertical"
     annotate: bool = Field(default=False, description="Write the value on each mark.")
+    reference_lines: list[ReferenceLine] | None = None
 
 
 class Output(_Strict):
@@ -221,12 +281,26 @@ class Spec(_Strict):
     """A complete, normalized visualization contract."""
 
     version: Literal["1.0"] = "1.0"
-    viz_type: VizType
+    # A string checked against the live capability table rather than a Literal,
+    # so a type registered by another package is as valid as a built-in one.
+    viz_type: str = Field(
+        json_schema_extra=lambda s: s.update(enum=list(CAPABILITIES)))
     backend: Backend = "matplotlib"
     data: DataOps = Field(default_factory=DataOps)
     encoding: Encoding
     style: Style = Field(default_factory=Style)
     output: Output = Field(default_factory=Output)
+    layers: list[Layer] | None = Field(default=None, max_length=3)
+
+    @field_validator("viz_type", mode="before")
+    @classmethod
+    def _known_type(cls, v: Any) -> Any:
+        if isinstance(v, str) and v in CAPABILITIES:
+            return v
+        names = [repr(n) for n in CAPABILITIES]
+        raise PydanticCustomError(
+            "literal_error", "Input should be {expected}",
+            {"expected": f"{', '.join(names[:-1])} or {names[-1]}"})
 
 
 SpecInput = Annotated[Spec, "already-normalized canonical spec"]

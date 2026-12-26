@@ -1,5 +1,10 @@
 # What part of your tool description is paying the rent
 
+!!! note "Measured on jsonplot 0.1"
+
+    Every number here is dataset v1 and the 0.1 briefing. Version 0.2 changed
+    both; the current table is in the README.
+
 This README used to say that a 7B model wrote 6 of 12 chart contracts correctly
 from the column names alone, 11 of 12 once it was handed the generated contract,
 and 12 of 12 with one repair round.
