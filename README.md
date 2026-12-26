@@ -40,8 +40,13 @@ it is wrong the failure is actionable.
 ## Install
 
 ```bash
-uv sync            # or: pip install -e ".[seaborn,streamlit]"
+pip install jsonplot                       # matplotlib only
+pip install "jsonplot[seaborn,streamlit]"  # with the optional extras
 ```
+
+Until 0.2.0 is on PyPI, use
+`pip install "jsonplot[seaborn,streamlit] @ git+https://github.com/jmlopezfabian/JsonPlot"`.
+From a clone of the repository, `uv sync` installs everything the tests need.
 
 ## Three dialects
 
@@ -224,5 +229,5 @@ deploy if `docs/CONTRACT.md` no longer matches what the code generates.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Use it, change it, ship it in something you sell;
+MIT — see [LICENSE](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE). Use it, change it, ship it in something you sell;
 just keep the copyright notice. It comes with no warranty.

@@ -1,21 +1,60 @@
 [project]
 name = "jsonplot"
-version = "0.1.0"
+# read from src/jsonplot/__init__.py, so there is one place to bump
+dynamic = ["version"]
 description = "A JSON contract plus a DataFrame renders a matplotlib or seaborn figure"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Jesús Manuel López Fabián", email = "jmlopezfabian@gmail.com" }]
+keywords = [
+    "agents",
+    "charts",
+    "data-visualization",
+    "json",
+    "llm",
+    "matplotlib",
+    "pandas",
+    "plotting",
+    "seaborn",
+    "streamlit",
+    "structured-output",
+    "vega-lite",
+]
+# no License classifier: the `license` expression above replaces it (PEP 639)
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Matplotlib",
+    "Framework :: Pydantic :: 2",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Visualization",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2.7",
-    "pandas>=2.1",
-    "matplotlib>=3.8",
+    "pandas>=2.2.2",
+    "matplotlib>=3.9",
 ]
 
 [project.optional-dependencies]
 seaborn = ["seaborn>=0.13"]
-streamlit = ["streamlit>=1.30"]
+# `st.image(use_container_width=...)` arrived in 1.40
+streamlit = ["streamlit>=1.40"]
+
+[project.urls]
+Repository = "https://github.com/jmlopezfabian/JsonPlot"
+Documentation = "https://jmlopezfabian.github.io/JsonPlot/"
+Changelog = "https://github.com/jmlopezfabian/JsonPlot/blob/main/CHANGELOG.md"
+Issues = "https://github.com/jmlopezfabian/JsonPlot/issues"
 
 [project.scripts]
 jsonplot = "jsonplot.cli:main"
@@ -28,8 +67,9 @@ dev = [
     "nbformat>=5.11.1",
     "pydantic-ai>=2.38.0",
     "pytest>=8.0",
+    "ruff>=0.17",
     "seaborn>=0.13",
-    "streamlit>=1.30",
+    "streamlit>=1.40",
 ]
 docs = [
     "mkdocs-gen-files>=0.6.1",
@@ -47,11 +87,44 @@ members = ["evals"]
 jsonplot-evals = { workspace = true }
 
 [build-system]
-requires = ["hatchling"]
+# 1.27 is the first that understands `license = "MIT"` with `license-files`
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.uv]
+# the version is in the second file: without it an editable install keeps
+# reporting the old one after a bump
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/jsonplot/__init__.py" }]
+
+[tool.hatch.version]
+path = "src/jsonplot/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+# the library and what describes it; the eval recordings, the site and CI stay
+# in the repository
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/jsonplot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "evals/tests"]
+
+# A floor, not a style guide: pyflakes and pycodestyle at the width the code is
+# already written to. What it has today is excused file by file, so the same
+# mistake somewhere new still fails the build.
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"examples/*.ipynb" = ["E402"]
+"src/jsonplot/api.py" = ["F401"]
+"src/jsonplot/binding/binder.py" = ["F541"]
+"src/jsonplot/render/driver.py" = ["E741"]
+"src/jsonplot/spec/briefing.py" = ["F541", "F841"]
+# a lookup table laid out as one
+"src/jsonplot/transform/ops.py" = ["E701"]
+"tests/test_vega_lite.py" = ["E501"]

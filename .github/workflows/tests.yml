@@ -1,0 +1,132 @@
+name: tests
+
+# docs.yml runs the suite too, but only once a change is already on main. This is
+# the same suite before the merge, on every Python the package says it supports.
+# publish.yml calls it as well, so a release passes exactly what a pull request
+# does.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        # the dev group carries seaborn and streamlit; the docs group is what
+        # the docs tests import, and without it they skip instead of failing
+        run: uv sync --locked --group docs
+
+      # evals/tests is evals.yml's job
+      - name: Test
+        run: uv run pytest -q tests
+
+  # The suite above always has the extras installed, so it cannot notice an
+  # import of seaborn or streamlit creeping into the core. This installs what
+  # `pip install jsonplot` installs, and nothing else.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - name: Install the package alone, as a user would
+        # not `uv sync`: that brings the dev group. Not editable, so a file
+        # missing from the wheel is missing here too
+        run: |
+          uv venv "$RUNNER_TEMP/core"
+          uv pip install --python "$RUNNER_TEMP/core" .
+
+      - name: Import, validate, plot
+        run: |
+          "$RUNNER_TEMP/core/bin/python" - <<'PY'
+          from importlib.util import find_spec
+
+          for extra in ("seaborn", "streamlit"):
+              assert find_spec(extra) is None, f"{extra} came in as a base dependency"
+
+          import pandas as pd
+          import jsonplot as jp
+
+          df = pd.DataFrame({"region": ["north", "south"], "revenue": [1, 2]})
+          spec = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue"}
+          assert jp.validate(spec, df) == []
+          jp.plot(spec, df).savefig("/dev/null", format="png")
+          import jsonplot.agent
+          PY
+          cd "$RUNNER_TEMP"
+          echo '{"viz_type": "bar", "x_axis": "k", "y_axis": "v"}' > spec.json
+          printf 'k,v\na,1\nb,2\n' > data.csv
+          core/bin/jsonplot types
+          core/bin/jsonplot render spec.json data.csv -o chart.png
+
+  # The matrix runs the locked, recent versions. This runs the oldest ones the
+  # metadata accepts, which are what a user with an old pin gets.
+  lowest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - name: Install the lowest versions declared
+        run: |
+          uv venv "$RUNNER_TEMP/lowest"
+          uv pip install --python "$RUNNER_TEMP/lowest" --resolution lowest-direct \
+            ".[seaborn,streamlit]" "pytest>=8.0"
+
+      - name: Test
+        run: '"$RUNNER_TEMP/lowest/bin/python" -m pytest -q tests'
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Lint
+        run: uv run --locked ruff check .
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install
+        # the snapshot lists the installed backends, so it needs the dev group's
+        # seaborn
+        run: uv sync --locked
+
+      - name: The committed contract must match what the code generates
+        run: uv run jsonplot contract -o docs/CONTRACT.md --check

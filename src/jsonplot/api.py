@@ -25,7 +25,7 @@ __all__ = [
 ]
 
 
-def plot(spec: Any, df: pd.DataFrame, output: str | None = None):
+def plot(spec: Any, df: pd.DataFrame, output: str | None = None) -> Any:
     """Contract + DataFrame -> figure.
 
     Returns a `matplotlib.figure.Figure` unless the contract (or the `output`
