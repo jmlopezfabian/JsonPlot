@@ -67,7 +67,7 @@ def to_vega_lite(spec: Any, df: pd.DataFrame, *, transparent: bool | None = None
     views = []
     for value in facets or [None]:
         sub = pf if value is None else pf[pf["facet"] == value]
-        view = View(ctx.subset(sub))
+        view = View(ctx.subset(sub), frames)
         parts = BUILDERS[bound.viz_type](view)
         parts += reference_parts(view)
         right = []

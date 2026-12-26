@@ -451,3 +451,123 @@ def _rows_with(node, key):
     if isinstance(node, list):
         for item in node:
             yield from _rows_with(item, key)
+
+
+# --------------------------------------------------------------------------
+# second review round
+# --------------------------------------------------------------------------
+
+
+def _all(node, key):
+    """Every value stored under `key`, at any depth."""
+    if isinstance(node, dict):
+        if key in node:
+            yield node[key]
+        node = list(node.values())
+    if isinstance(node, list):
+        for item in node:
+            yield from _all(item, key)
+
+
+def _marks_of(chart, kind):
+    return [layer for layer in _views_of(chart) if layer["mark"]["type"] == kind]
+
+
+def _views_of(node):
+    if isinstance(node, dict):
+        if "mark" in node:
+            yield node
+        node = list(node.values())
+    if isinstance(node, list):
+        for item in node:
+            yield from _views_of(item)
+
+
+def test_bars_layered_over_a_line_start_at_zero():
+    df = pd.DataFrame({"k": list("abc"), "v": [100, 105, 110], "w": [101, 103, 108]})
+    chart = to_vega_lite({"viz_type": "line", "x_axis": "k", "y_axis": "v",
+                          "layers": [{"viz_type": "bar", "y": "w"}]}, df)
+    assert all(layer["encoding"]["y"]["scale"]["zero"] for layer in _views_of(chart))
+    # and with air between them
+    assert all(layer["encoding"]["x"]["scale"]["paddingInner"] for layer in _views_of(chart))
+
+
+def test_a_stacked_area_on_a_log_axis_never_reaches_zero():
+    df = pd.DataFrame({"x": [1, 1, 2, 2], "c": list("pqpq"), "v": [2, 30, 4, 50]})
+    chart = to_vega_lite({"viz_type": "area", "stacked": True, "encoding": {
+        "x": "x", "y": {"field": "v", "aggregate": "sum", "scale": "log"},
+        "color": "c"}}, df)
+    rows = list(_rows_with(chart, "_y0"))
+    assert rows and all(0 < r["_y0"] < r["_y1"] for r in rows)
+
+
+def test_log_bars_start_at_one_place_in_every_facet_and_layer():
+    df = pd.DataFrame({"k": list("abab"), "f": list("ppqq"), "v": [2000, 5000, 3, 40]})
+    y = {"field": "v", "scale": "log"}
+    faceted = to_vega_lite({"viz_type": "bar", "encoding": {
+        "x": "k", "y": y, "facet": "f"}}, df)
+    wide = pd.DataFrame({"k": ["a", "b"], "v": [2000, 5000], "w": [3, 40]})
+    layered = to_vega_lite({"viz_type": "bar", "encoding": {"x": "k", "y": y},
+                            "layers": [{"viz_type": "bar", "y": "w"}]}, wide)
+    for chart in (faceted, layered):
+        assert {r["_y0"] for r in _rows_with(chart, "_y0")} == {1.0}
+
+
+def test_a_histogram_widens_for_a_reference_line():
+    df = pd.DataFrame({"v": np.arange(11.0)})
+    lines = {"reference_lines": [{"axis": "x", "value": 15}]}
+    chart = to_vega_lite({"viz_type": "hist", "encoding": {"x": "v"}, "style": lines}, df)
+    [bars] = _marks_of(chart, "bar")
+    scale = bars["encoding"]["x"]["scale"]
+    assert scale["domainMin"] == 0 and scale["domainMax"] > 15
+
+
+@pytest.mark.parametrize("extra", [{"stacked": True, "group_by": "c"}, {"group_by": "c"}])
+def test_the_tooltip_of_an_area_is_on_its_points(extra):
+    df = pd.DataFrame({"x": [1, 1, 2, 2], "c": list("pqpq"), "v": [2, 30, 4, 50]})
+    chart = to_vega_lite({"viz_type": "area", "x_axis": "x", "y_axis": "v", **extra}, df)
+    [area] = _marks_of(chart, "area")
+    assert "tooltip" not in area["encoding"]
+    assert any("tooltip" in layer["encoding"]
+               for layer in _marks_of(chart, "point") + _marks_of(chart, "line"))
+
+
+def test_labels_of_layered_bars_sit_at_their_middle():
+    df = pd.DataFrame({"x": [1, 2, 3], "v": [5, 6, 7], "w": [1, 2, 3]})
+    chart = to_vega_lite({"viz_type": "line", "x_axis": "x", "y_axis": "v",
+                          "annotate": True, "layers": [{"viz_type": "bar", "y": "w"}]}, df)
+    middles = [r["_xm"] for r in _rows_with(chart, "_x0")]
+    assert middles[:3] == [1, 2, 3]
+    fields = [t["encoding"]["x"]["field"] for t in _marks_of(chart, "text")]
+    assert "_xm" in fields and "_x0" not in fields
+
+
+def test_stacked_facets_name_the_facet_in_the_tooltip():
+    df = pd.DataFrame({"k": list("aabb"), "c": list("pqpq"), "f": list("xxyy"),
+                       "v": [1, 2, 3, 4]})
+    chart = to_vega_lite({"viz_type": "bar", "stacked": True, "encoding": {
+        "x": "k", "y": "v", "color": "c", "facet": "f"}}, df)
+    assert {r["facet"] for r in _rows_with(chart, "_y0")} == {"x", "y"}
+
+
+def test_small_ticks_are_not_written_as_millis():
+    df = pd.DataFrame({"k": ["a", "b"], "v": [0.05, 50_000]})
+    chart = to_vega_lite({"viz_type": "bar", "encoding": {
+        "x": "k", "y": {"field": "v", "scale": "log"}}}, df)
+    assert all("abs(datum.value) >= 1000 ?" in e for e in _all(chart, "labelExpr"))
+
+
+def test_infinite_values_in_a_layered_chart_do_not_raise():
+    df = pd.DataFrame({"x": [1, 2, np.inf], "v": [1.0, 2, 3], "w": [1, 2, 3]})
+    bars = [{"viz_type": "bar", "y": "w"}]
+    assert to_vega_lite({"viz_type": "line", "x_axis": "x", "y_axis": "v",
+                         "layers": bars}, df)
+
+
+def test_the_bins_of_large_values_are_told_apart():
+    df = pd.DataFrame({"v": np.linspace(1_234_000, 1_235_000, 50)})
+    chart = to_vega_lite({"viz_type": "hist", "encoding": {
+        "x": {"field": "v", "bin": {"maxbins": 100}}}}, df)
+    for text in _all(chart, "_bin"):
+        low, high = text.split(" – ")
+        assert low != high and "e+" not in text
