@@ -219,6 +219,18 @@ tooltips. pandas computes every number, so it shows the data the image shows.
 Also `st_plot(..., interactive=True)` and `jsonplot vega-lite contract.json
 data.csv`. See [Interactive charts](https://jmlopezfabian.github.io/JsonPlot/interactive/).
 
+## MCP server
+
+Any MCP client can chart local CSV, Parquet and JSON files, inside the
+directories you allow:
+
+```bash
+uv tool install ".[mcp]"
+claude mcp add jsonplot -- jsonplot-mcp --root /absolute/path/to/data
+```
+
+See [the MCP page](https://jmlopezfabian.github.io/JsonPlot/mcp/) for the tools and what the server refuses to do.
+
 ## Examples
 
 ```bash
