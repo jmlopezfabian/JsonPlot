@@ -419,7 +419,15 @@ def _layer(layer: Any) -> Any:
             y = {"field": out["y"]} if isinstance(out["y"], str) else out["y"]
             out["y"] = {"aggregate": out.pop(key), **y}
     if isinstance(out.get("y"), dict):
-        out["y"] = _vl_channel("y", out["y"], {})
+        # a layer has no order or stacking of its own to hoist these into: they
+        # stay on the channel and are reported
+        hoisted: dict = {}
+        y = _vl_channel("y", out["y"], hoisted)
+        if "sort" in hoisted:
+            y["sort"] = out["y"]["sort"]
+        if hoisted.get("stacked"):
+            y["stack"] = out["y"]["stack"]
+        out["y"] = y
     return out
 
 

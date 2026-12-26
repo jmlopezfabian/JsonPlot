@@ -132,5 +132,5 @@ def _relabel(ax, ctx: RenderContext, horizontal: bool) -> None:
     ch = ctx.channel("x")
     if ch is None or ch.type != "temporal":
         return
-    cats = sh.categories(ctx.pf, "x")
+    cats = sh.categories(ctx.x_values(), "x")
     axis.set_ticks(range(len(cats)), sh.tick_labels(cats, ch))

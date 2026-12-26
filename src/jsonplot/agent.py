@@ -62,7 +62,7 @@ def columns(df: pd.DataFrame, examples: int = 3) -> str:
     lines = [f"DataFrame: {desc['n_rows']} rows, {len(desc['columns'])} columns", ""]
     for name, info in desc["columns"].items():
         bits = [f"{name}: {info['dtype']} ({info['inferred_type']})",
-                f"{info['n_unique']} distinct values"]
+                info.get("note") or f"{info['n_unique']} distinct values"]
         if "min" in info:
             bits.append(f"range {info['min']} – {info['max']}")
         if info.get("examples"):

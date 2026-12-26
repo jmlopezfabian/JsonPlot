@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 from matplotlib import colormaps
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Colormap, Normalize, to_rgb
@@ -11,6 +10,7 @@ from matplotlib.ticker import FuncFormatter
 
 from ...binding.binder import sort_role
 from ...theme import palettes, themes
+from ...transform import ops
 from ..base import RenderContext, Renderer
 from ..registry import register
 from . import _shared as sh
@@ -81,11 +81,10 @@ def _order(ctx: RenderContext, role: str) -> list:
     facet = ctx.bound.spec.encoding.facet
     shared = facet is not None and (facet.share_x if role == "x" else facet.share_y)
     pf = ctx.full if shared else ctx.pf
-    found = pd.Series(sh.categories(pf, role))
     sort = ctx.bound.spec.data.sort
     if sort is not None and sort_role(sort.by, ctx.bound.channels) in (role, "color"):
-        return list(found)
-    return list(found.sort_values(kind="stable"))
+        return sh.categories(pf, role)
+    return sh.categories(ops.sort_frame(pf, role, "asc"), role)
 
 
 def _fit_x_labels(ax, labels) -> None:

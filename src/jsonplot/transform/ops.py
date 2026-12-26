@@ -43,7 +43,8 @@ def filter_mask(df: pd.DataFrame, f: Filter) -> pd.Series:
         case "in":      return s.isin(v)
         case "not_in":  return ~s.isin(v)
         case "between": return s.between(_coerce(s, v[0]), _coerce(s, v[1]))
-        case "contains":return s.astype("string").str.contains(str(v), case=False, na=False)
+        case "contains":return s.astype("string").str.contains(
+            str(v), case=False, na=False, regex=False)
         case "isnull":  return s.isna()
         case "notnull": return s.notna()
     raise ValueError(f"filter operator not implemented: {f.op}")
