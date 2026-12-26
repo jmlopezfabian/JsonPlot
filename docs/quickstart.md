@@ -29,7 +29,7 @@
 import pandas as pd
 import jsonplot as jp
 
-df = pd.read_csv("sales.csv")
+df = pd.read_csv("sales.csv", parse_dates=["date"])
 
 fig = jp.plot({
     "viz_type": "bar",
@@ -107,12 +107,12 @@ if errors:
     # COLUMN_NOT_FOUND encoding.y.field ['revenue']
 ```
 
-`validate` returns a list, not just the first problem. It works in two steps: the
-contract's shape (unknown keys, values that are not allowed), and once that is
-right, its fit with your data (missing columns, types that do not match). That includes options the chart
-cannot honour (`stacked` on a line, a log scale over zeros, a theme that does
-not exist): nothing in a contract is silently ignored. With no DataFrame it
-checks the shape alone. See [Errors](errors.md).
+`validate` returns a list, not just the first problem, and works in two steps.
+First the contract's shape: unknown keys, values that are not allowed. Once that
+is right, its columns, their types, and the options the chart cannot honour
+(`stacked` on a line, a log scale over zeros, a theme that does not exist).
+Nothing in a contract is silently ignored. With no DataFrame, only the checks
+that need the data are skipped. See [Errors](errors.md).
 
 ## Go further
 

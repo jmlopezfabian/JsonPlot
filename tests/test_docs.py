@@ -5,8 +5,10 @@ catches is the cheap half: a page renamed or removed while `mkdocs.yml` still
 points at it, and a generated page whose script no longer produces it.
 """
 
+import ast
 import json
 import re
+import runpy
 from pathlib import Path
 
 import pytest
@@ -108,6 +110,39 @@ def test_the_contracts_in_the_guides_are_valid():
                 continue
             checked += 1
     assert checked >= 9
+
+
+def test_each_image_is_drawn_from_the_contract_above_it():
+    drawn = runpy.run_path(str(ROOT / "scripts" / "gen_images.py"))["SINGLE"]
+    df = sales(500)
+    compared = set()
+    for page in PAGES:
+        above = []
+        for kind, block, heading, image in re.findall(
+                r"```(\w+)\n(.*?)```|^(#+ )|!\[[^\]]*\]\([^)]*?(\w+)\.png\)",
+                page.read_text(encoding="utf-8"), re.S | re.M):
+            if kind == "json":
+                spec = json.loads(block)
+                if isinstance(spec, dict) and {"viz_type", "mark"} & set(spec):
+                    above.append(spec)
+            elif kind == "python":
+                above += map(ast.literal_eval, re.findall(
+                    r"^(?:spec = |fig = jp\.plot\()(\{\n.*?^\})", block, re.S | re.M))
+            elif heading:
+                above = []
+            elif image:
+                for spec in above if image in drawn else ():
+                    ours, theirs = jp.inspect(spec, df), jp.inspect(drawn[image], df)
+                    assert ours["canonical"].get("title") == theirs["canonical"].get("title")
+                    assert ours["canonical"]["viz_type"] == theirs["canonical"]["viz_type"]
+                    assert jp.build_frame(spec, df).equals(jp.build_frame(drawn[image], df)), (
+                        f"{page.name}: {image}.png is not what the contract above it draws")
+                    compared.add((page.name, image))
+                above = []
+    pages = {"README.md", "quickstart.md"}
+    assert compared >= {(p, i) for p in pages for i in ("hero", "dialect", "layers", "horizontal")
+                        if f"{i}.png" in next(x for x in PAGES if x.name == p).read_text()}
+    assert ("index.md", "hero") in compared
 
 
 def test_every_gallery_chart_has_a_title():

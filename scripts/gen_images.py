@@ -14,6 +14,7 @@ import io
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -147,22 +148,27 @@ class app:
         self.url = f"http://localhost:{port}"
 
     def __enter__(self) -> str:
-        self.process = subprocess.Popen(self.command, stdout=subprocess.DEVNULL,
-                                        stderr=subprocess.DEVNULL)
+        self.log = tempfile.TemporaryFile()
+        self.process = subprocess.Popen(self.command, stdout=self.log,
+                                        stderr=subprocess.STDOUT)
         for _ in range(60):
             if self.process.poll() is not None:
-                raise RuntimeError(f"streamlit exited with code {self.process.returncode}")
+                break
             try:
                 urllib.request.urlopen(f"{self.url}/_stcore/health", timeout=1)
                 return self.url
             except OSError:
                 time.sleep(0.5)
         self.process.terminate()
-        raise RuntimeError(f"{self.url} did not start")
+        self.process.wait()
+        self.log.seek(0)
+        said = self.log.read().decode(errors="replace")[-2000:]
+        raise RuntimeError(f"{self.url} did not start:\n{said}")
 
     def __exit__(self, *_) -> None:
         self.process.terminate()
         self.process.wait()
+        self.log.close()
 
 
 def open_app(page, url: str, ready: str) -> None:

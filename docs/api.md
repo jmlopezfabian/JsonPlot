@@ -1,7 +1,7 @@
 # Python API
 
-The functions for drawing, checking and describing are on the package root:
-`import jsonplot as jp`. The rest is imported from the module each section names.
+Unless a section says otherwise, everything below is importable from the package
+root: `import jsonplot as jp`.
 
 ## Drawing and checking
 
@@ -10,6 +10,8 @@ The functions for drawing, checking and describing are on the package root:
       members: [plot, validate, inspect, build_frame, describe_dataframe, supported, resolve]
 
 ## Writing the prompt
+
+`sections`, `vocabulary` and `coverage` are in `jsonplot.spec.briefing`.
 
 ::: jsonplot.spec.briefing
     options:
@@ -20,6 +22,8 @@ The functions for drawing, checking and describing are on the package root:
       members: [json_schema, tool_definition, capability_summary]
 
 ## The agent surface
+
+`from jsonplot import agent`.
 
 ::: jsonplot.agent
     options:
@@ -32,6 +36,8 @@ The functions for drawing, checking and describing are on the package root:
       members: [SpecError, SpecErrorGroup, Code]
 
 ## The contract, as types
+
+`Spec` is on the package root, its parts in `jsonplot.spec.models`.
 
 ::: jsonplot.spec.models
     options:
@@ -80,6 +86,8 @@ The functions for drawing, checking and describing are on the package root:
       members: [Renderer, RenderContext]
 
 ## MCP server
+
+In `jsonplot.mcp`; normally run as the `jsonplot-mcp` command.
 
 ::: jsonplot.mcp
     options:
