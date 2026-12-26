@@ -21,7 +21,7 @@ import pandas as pd
 
 from ..theme import PALETTES, THEMES
 from . import dialects, models
-from .capabilities import CAPABILITIES, NUMERIC_ONLY
+from .capabilities import CAPABILITIES, LAYER_BASES, NUMERIC_ONLY
 from .models import CHANNELS, Spec
 
 __all__ = ["contract", "sections", "coverage", "vocabulary"]
@@ -64,6 +64,8 @@ def vocabulary() -> dict[str, tuple[str, ...]]:
             values = _literal_values(annotation)
             if values:
                 out.setdefault(f"{model.__name__}.{name}", values)
+    # not a Literal: it is the live table, registered types included
+    out["Spec.viz_type"] = tuple(CAPABILITIES)
     out["palette"] = tuple(sorted(PALETTES))
     out["theme"] = tuple(sorted(THEMES))
     out["viz_type_installed"] = tuple(sorted(available()))
@@ -175,6 +177,16 @@ def _types() -> str:
     ]
     for name, cap in CAPABILITIES.items():
         lines.append(f"- `{name}` — {cap.description}")
+    lines += [
+        "",
+        f"**Two measures in one chart** (a second y axis): the top-level `layers`, "
+        f"1–3 entries over a {_list(LAYER_BASES)} base, matplotlib only, without "
+        "`color`, `facet`, `style` or horizontal. Each is "
+        "`{\"viz_type\": \"line\", \"y\": {\"field\": \"<column>\", "
+        "\"aggregate\": \"mean\"}, \"axis\": \"right\"}`; `viz_type` is "
+        f"{_list(_vocab(models.Layer, 'viz_type'))} and `axis` "
+        f"{_list(_vocab(models.Layer, 'axis'))} (default `left`).",
+    ]
     return "\n".join(lines)
 
 
@@ -201,12 +213,17 @@ def _channels() -> str:
         f"- `aggregate` — one of {_list(_vocab(models.Channel, 'aggregate'))}.",
         f"- `time_unit` — one of {_list(_vocab(models.Channel, 'time_unit'))}; "
         "buckets a temporal field.",
-        "- `bin` — `true`, an integer (max number of bins), or "
-        "`{\"maxbins\": 10, \"step\": 5}`.",
-        f"- `scale` — one of {_list(_vocab(models.Channel, 'scale'))}.",
+        "- `bin` — numbers only: `true`, an integer (max number of bins), "
+        "`{\"maxbins\": 10}`, or `{\"step\": 5}` for a bin every 5 units.",
+        f"- `scale` — one of {_list(_vocab(models.Channel, 'scale'))}; "
+        "only on a quantitative `x` or `y`.",
+        "- `domain` — `[min, max]` of a number or date axis (`x` or `y`); either "
+        "may be `null`. Bars, areas and histograms must keep 0 on `y`.",
         "- `title` — axis or legend label for this channel.",
         "",
-        "Extra keys on specific roles: `color.scheme` (palette override), "
+        "Extra keys on specific roles: `color.scheme` (overrides "
+        "`style.palette`; for a quantitative color, `blue` or a matplotlib "
+        "colormap), "
         "`size.range` ([min, max] marker area in points²), `facet.columns` "
         "(0 = automatic grid), `facet.share_x`, `facet.share_y`.",
     ]
@@ -231,9 +248,14 @@ def _data() -> str:
         "- `sort` — an object with `by` (`\"x\"`, `\"y\"`, or a column name) and "
         f"`order` ({_list(_vocab(models.Sort, 'order'))}), or the shorthand "
         "`\"-y\"` for descending by `y`.",
-        "- `limit` — keeps the first N categories **after** sorting. "
-        "Use it with `sort` for a top-N.",
+        "- `limit` — keeps the first N categories of the `x` axis **after** "
+        "sorting, each with all its series. Use it with `sort` for a top-N. "
+        "It does not limit `color` or `facet`; use a filter for those.",
     ])
+
+
+def _types_with(flag: str) -> str:
+    return _list(n for n, c in CAPABILITIES.items() if getattr(c, flag))
 
 
 def _style() -> str:
@@ -248,6 +270,9 @@ def _style() -> str:
         values = enum_hints.get(name) or _vocab(models.Style, name)
         if values:
             shown = _list(values)
+        elif name == "reference_lines":
+            shown = ('list of `{"axis": "x"/"y", "value": …, "label": …}` on a '
+                     "number or date axis")
         elif name == "figsize":
             shown = "[width, height] in inches"
         elif info.annotation is bool:
@@ -257,8 +282,14 @@ def _style() -> str:
         lines.append(f"| `{name}` | {shown} | `{info.default!r}` |")
     lines += [
         "",
-        "`stacked` applies to `bar` and `area`; `orientation: \"horizontal\"` "
-        "flips the bars (long category labels read better that way).",
+        "An option a chart cannot honour is rejected, never ignored:",
+        "",
+        f"- `stacked` — {_types_with('stacks')} (a histogram with `color` "
+        "always stacks). Stacked `bar` and `area` need `sum` or `count`: a "
+        "stack of means has no meaning. The seaborn backend does not stack bars.",
+        f"- `orientation: \"horizontal\"` — {_types_with('orients')}; long "
+        "category labels read better that way.",
+        f"- `annotate` — {_types_with('annotates')}.",
     ]
     return "\n".join(lines)
 
@@ -350,10 +381,11 @@ def _vega_lite() -> str:
         f"| {_list(sorted(dialects._VL_AGGREGATES))} | "
         + ", ".join(f"`{dialects._VL_AGGREGATES[a]}`"
                     for a in sorted(dialects._VL_AGGREGATES)) + " |",
-        "| `scale: {\"type\": \"log\"}` | `scale: \"log\"` |",
+        "| `scale: {\"type\": \"log\", \"domain\": […]}` | `scale: \"log\"`, "
+        "`domain: […]` |",
         "| `axis: {\"title\": …}`, `legend: {\"title\": …}` | the channel's `title` |",
         "| a channel's `sort` (`\"-y\"`, `\"descending\"`, `{\"field\": …}`) | `data.sort` |",
-        "| a channel's `stack` | `style.stacked` |",
+        "| a channel's `stack` (`true`, `\"zero\"`, `\"none\"`) | `style.stacked` |",
         f"| `width` and `height`, in pixels | `style.figsize`, in inches "
         f"(at {dialects.VL_PIXELS_PER_INCH:.0f} px/inch) |",
         "| `$schema` | dropped; it names a Vega-Lite version, and this is not one |",
@@ -385,14 +417,16 @@ def _rules() -> str:
         "`count` and `nunique` work on anything.",
         "5. **On a chart marked `aggregates` above, set the measure's "
         "`aggregate`.** The data is one row per record, so a category or a date "
-        "appears many times and there is no single value to draw. `sum` is the "
+        "appears many times and there is no single value to draw (on a "
+        "`heatmap` the measure is `color`, not `y`). `sum` is the "
         "right default for amounts and counts of things, `mean` for rates, "
-        "scores and ratios. `scatter` and `hist` are the exception: they draw "
-        "rows, and must not aggregate.",
+        "scores and ratios. The other types draw rows and must not aggregate "
+        "(a `hist` may spell out `y: {\"aggregate\": \"count\"}`, which is what it "
+        "draws anyway).",
         "6. A channel's `type` must be one the chart accepts for that role "
         "(see the per-type list above).",
-        "7. `time_unit` and `scale: log` require a temporal and a positive "
-        "numeric column respectively.",
+        "7. `time_unit` needs a temporal column. `scale: log` needs every value "
+        "drawn on that axis to be positive; use `symlog` when some are not.",
         "",
         "Errors come back as objects with `code`, `path`, `message`, `hint` and",
         "`did_you_mean`. When you receive them, fix the contract at `path` and",
@@ -400,24 +434,37 @@ def _rules() -> str:
     ])
 
 
+#: The worked example: the sentence and the contract that answers it. A test
+#: runs the pair, so the sentence cannot promise what the contract does not do.
+EXAMPLE_REQUEST = "monthly revenue for North and South over the last six months"
+EXAMPLE = {
+    "viz_type": "line",
+    "encoding": {
+        "x": {"field": "date", "type": "temporal", "time_unit": "month"},
+        "y": {"field": "revenue", "type": "quantitative", "aggregate": "sum"},
+        "color": {"field": "region", "type": "nominal"},
+    },
+    "data": {
+        "filters": [{"field": "region", "op": "in", "value": ["North", "South"]}],
+        "sort": "-x",
+        "limit": 6,
+    },
+    "style": {"title": "Monthly revenue, North and South"},
+}
+
+
 def _example() -> str:
     return "\n".join([
         "## A worked example",
         "",
-        "*\"monthly revenue by region for the last two regions, biggest first\"*",
+        f"*\"{EXAMPLE_REQUEST}\"*",
         "",
         "```json",
-        json.dumps({
-            "viz_type": "line",
-            "encoding": {
-                "x": {"field": "date", "type": "temporal", "time_unit": "month"},
-                "y": {"field": "revenue", "type": "quantitative", "aggregate": "sum"},
-                "color": {"field": "region", "type": "nominal"},
-            },
-            "data": {"sort": {"by": "y", "order": "desc"}, "limit": 2},
-            "style": {"title": "Monthly revenue by region"},
-        }, indent=2),
+        json.dumps(EXAMPLE, indent=2),
         "```",
+        "",
+        "`sort: \"-x\"` puts the latest month first, so `limit: 6` keeps the last "
+        "six; a line is still drawn left to right.",
     ])
 
 

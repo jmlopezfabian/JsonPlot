@@ -2,6 +2,7 @@
 
     jsonplot render contract.json data.csv -o chart.png
     jsonplot validate contract.json data.csv
+    jsonplot vega-lite contract.json data.csv -o chart.json
     jsonplot describe data.csv
     jsonplot contract data.csv -o docs/CONTRACT.md
     jsonplot schema
@@ -18,6 +19,7 @@ import pandas as pd
 
 from . import agent, api
 from .binding.errors import SpecErrorGroup
+from .export import to_vega_lite
 from .spec import briefing
 from .spec.schema import json_schema
 
@@ -49,8 +51,14 @@ def _infer_dates(df: pd.DataFrame) -> pd.DataFrame:
             converted = pd.to_datetime(sample, format="ISO8601")
         except (ValueError, TypeError):
             continue
-        if converted.notna().all():
-            df[col] = pd.to_datetime(df[col], format="ISO8601", errors="coerce")
+        if not converted.notna().all():
+            continue
+        try:
+            # the sample only rules columns out: one later value that is not a
+            # date keeps the column as text, rather than erasing that value
+            df[col] = pd.to_datetime(df[col], format="ISO8601")
+        except (ValueError, TypeError):
+            continue
     return df
 
 
@@ -97,6 +105,21 @@ def _contract(args) -> int:
     return 0
 
 
+def _vega_lite(spec: dict, df: pd.DataFrame, out: str | None) -> int:
+    try:
+        chart = to_vega_lite(spec, df)
+    except SpecErrorGroup as exc:
+        print(exc.to_json(indent=2), file=sys.stderr)
+        return 1
+    text = json.dumps(chart, ensure_ascii=False, allow_nan=False)
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+        print(f"wrote {out}")
+    else:
+        print(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jsonplot", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -106,9 +129,16 @@ def main(argv: list[str] | None = None) -> int:
     p_render.add_argument("spec")
     p_render.add_argument("data")
     p_render.add_argument("-o", "--out", default="plot.png")
-    p_render.add_argument("--dpi", type=int, default=150)
+    p_render.add_argument("--dpi", type=int, help="overrides output.dpi")
     p_render.add_argument("--no-parse-dates", action="store_true",
                           help="leave text columns as text")
+
+    p_vega = sub.add_parser("vega-lite", help="the chart as a Vega-Lite spec")
+    p_vega.add_argument("spec")
+    p_vega.add_argument("data")
+    p_vega.add_argument("-o", "--out", help="write here instead of stdout")
+    p_vega.add_argument("--no-parse-dates", action="store_true",
+                        help="leave text columns as text")
 
     p_val = sub.add_parser("validate", help="validate without drawing")
     p_val.add_argument("spec")
@@ -155,12 +185,18 @@ def main(argv: list[str] | None = None) -> int:
         print(agent.errors_as_json(errors), file=sys.stderr)
         return 1
 
+    df = _read_data(args.data, not args.no_parse_dates)
+    if args.cmd == "vega-lite":
+        return _vega_lite(spec, df, args.out)
     try:
-        fig = api.plot(spec, _read_data(args.data, not args.no_parse_dates))
+        output = api.resolve(spec, df).spec.output
+        # a figure whatever the contract's format says: the file is --out
+        fig = api.plot(spec, df, output="figure")
     except SpecErrorGroup as exc:
         print(exc.to_json(indent=2), file=sys.stderr)
         return 1
-    fig.savefig(args.out, dpi=args.dpi, bbox_inches="tight")
+    fig.savefig(args.out, dpi=args.dpi or output.dpi,
+                transparent=output.transparent, bbox_inches="tight")
     print(f"wrote {args.out}")
     return 0
 

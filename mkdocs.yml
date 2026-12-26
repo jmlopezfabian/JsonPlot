@@ -55,9 +55,12 @@ nav:
       - Gallery: gallery.md
       - From the terminal: cli.md
       - In Streamlit: streamlit.md
+      - Interactive charts: interactive.md
+      - Dashboards: dashboard.md
   - For agents:
       - Driving it from an agent: agents.md
       - The contract: CONTRACT.md
+      - As an MCP server: mcp.md
       - A Pydantic AI agent: notebook.ipynb
   - Measured:
       - What pays the rent: blog/paying-the-rent.md

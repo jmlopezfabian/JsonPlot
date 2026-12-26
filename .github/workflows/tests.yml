@@ -63,7 +63,7 @@ jobs:
           "$RUNNER_TEMP/core/bin/python" - <<'PY'
           from importlib.util import find_spec
 
-          for extra in ("seaborn", "streamlit"):
+          for extra in ("seaborn", "streamlit", "mcp"):
               assert find_spec(extra) is None, f"{extra} came in as a base dependency"
 
           import pandas as pd
@@ -97,7 +97,7 @@ jobs:
         run: |
           uv venv "$RUNNER_TEMP/lowest"
           uv pip install --python "$RUNNER_TEMP/lowest" --resolution lowest-direct \
-            ".[seaborn,streamlit]" "pytest>=8.0"
+            ".[seaborn,streamlit,mcp]" "pytest>=8.0"
 
       - name: Test
         run: '"$RUNNER_TEMP/lowest/bin/python" -m pytest -q tests'

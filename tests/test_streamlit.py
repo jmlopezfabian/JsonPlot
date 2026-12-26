@@ -8,6 +8,7 @@ way to know that what the app emits is an image and not a traceback.
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -266,6 +267,63 @@ def test_the_example_app_reports_a_failing_contract():
     assert not at.exception
     assert not _images(at)
     assert len(at.error) == 1
+
+
+# --------------------------------------------------------------------------
+# interactive
+# --------------------------------------------------------------------------
+
+
+def _charts(at: AppTest) -> list:
+    """AppTest has no typed accessor for Vega-Lite charts."""
+    return list(at.get("vega_lite_chart")) or list(at.get("arrow_vega_lite_chart"))
+
+
+def _spec_of(at: AppTest) -> dict:
+    return json.loads(_charts(at)[0].proto.spec)
+
+
+def test_interactive_emits_a_vega_lite_chart():
+    at = _app(f"st.text(str(jps.st_plot({BAR}, df, interactive=True)))")
+    assert not at.exception
+    assert not _images(at)
+    assert len(_charts(at)) == 1
+    assert _spec_of(at)["config"]["background"] == "transparent"
+    assert at.text[0].value == "[]"
+
+
+def test_interactive_reports_errors_like_the_image_does():
+    at = _app(f"st.text(jps.st_plot({BROKEN}, df, interactive=True)[0].code)")
+    assert not at.exception
+    assert not _charts(at)
+    assert len(at.error) == 1
+    assert at.text[0].value == "COLUMN_NOT_FOUND"
+
+
+@pytest.mark.parametrize("app, contract, expected", [
+    ("dark", BAR, "#3987e5"),
+    ("light", BAR, "#2a78d6"),
+    ("dark", {**BAR, "theme": "clean"}, "#2a78d6"),
+])
+def test_interactive_follows_the_theme_rules(app, contract, expected):
+    at = _app("import streamlit.config as cfg\n"
+              f"cfg.set_option('theme.base', {app!r})\n"
+              f"jps.st_plot({contract}, df, interactive=True)")
+    try:
+        assert _spec_of(at)["mark"]["color"] == expected
+    finally:
+        config.set_option("theme.base", None)
+
+
+def test_interactive_takes_a_caption_a_target_and_facets():
+    facets = {"viz_type": "bar", "encoding": {
+        "x": "region", "y": {"field": "revenue", "aggregate": "sum"},
+        "facet": "channel"}}
+    at = _app("left, right = st.columns(2)\n"
+              f"jps.st_plot({facets}, df, interactive=True, target=right, caption='c')")
+    assert not at.exception
+    assert len(_charts(at)) == 1
+    assert at.caption[0].value == "c"
 
 
 @pytest.mark.parametrize("width", ["stretch", "content", 300])

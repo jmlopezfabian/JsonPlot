@@ -15,6 +15,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..binding.errors import Code, SpecError, close_matches
 from . import dialects
+from .capabilities import CAPABILITIES
 from .models import Spec
 
 _CODE_BY_PYDANTIC_TYPE = {
@@ -52,13 +53,46 @@ def parse_spec(raw: Any) -> tuple[Spec | None, list[SpecError]]:
             hint="this build speaks version '1.0'",
         )]
 
+    canonical, refused = _refuse_bare_aggregates(canonical)
     try:
         spec = Spec.model_validate(canonical)
     except ValidationError as exc:
-        return None, _translate(exc)
+        return None, refused + _translate(exc)
+    if refused:
+        return None, refused
 
     unavailable = _unavailable(spec)
     return (None, [unavailable]) if unavailable else (spec, [])
+
+
+def _refuse_bare_aggregates(canonical: dict) -> tuple[dict, list[SpecError]]:
+    """An aggregate with no column on a chart that does not aggregate.
+
+    `{"viz_type": "hist", "x_axis": "revenue", "agg": "sum"}` puts the `agg` on
+    a `y` that has nothing else in it, and the schema would answer "a channel
+    needs 'field'" — true, and no help at all, since adding one is not the fix.
+    The channel is removed here so the rest of the contract is still checked.
+    A `count` is left alone: it is what a histogram's bars are.
+    """
+    viz, encoding = canonical.get("viz_type"), canonical.get("encoding")
+    cap = CAPABILITIES.get(viz) if isinstance(viz, str) else None
+    if cap is None or cap.aggregates or not isinstance(encoding, dict):
+        return canonical, []
+    errors, kept = [], {}
+    for role, ch in encoding.items():
+        bare = (isinstance(ch, dict) and ch.get("aggregate") not in (None, "count")
+                and not ch.get("field") and not ch.get("column"))
+        if bare:
+            errors.append(SpecError(
+                Code.AGGREGATE_INVALID, f"encoding.{role}.aggregate",
+                f"'{viz}' draws rows as they are and cannot apply "
+                f"{ch['aggregate']!r}",
+                hint="drop 'aggregate' (flat dialect: 'agg'); to draw aggregated "
+                     "values use a 'bar' or 'line'",
+            ))
+        else:
+            kept[role] = ch
+    return {**canonical, "encoding": kept}, errors
 
 
 def _unavailable(spec: Spec) -> SpecError | None:
@@ -107,13 +141,26 @@ def _translate(exc: ValidationError) -> list[SpecError]:
             out.append(SpecError(
                 Code.INVALID_VALUE, path,
                 f"value not allowed: {err['input']!r}",
-                hint=f"valid values: {expected}" if expected else None,
+                hint=(_scale_hint(loc, err["input"])
+                      or (f"valid values: {expected}" if expected else None)),
                 did_you_mean=close_matches(str(err["input"]), _literal_options(expected)),
             ))
         else:
             out.append(SpecError(Code.INVALID_VALUE, path,
                                  err["msg"].removeprefix("Value error, ")))
     return _dedupe(out)
+
+
+def _scale_hint(loc: tuple, value: Any) -> str | None:
+    """A Vega-Lite `scale` block that asks for more than `type` and `domain`."""
+    if not loc or loc[-1] != "scale" or not isinstance(value, dict):
+        return None
+    if "zero" in value:
+        return ("'scale.zero' cannot be honoured here: bars, areas and histograms "
+                "always start at zero; elsewhere, to include zero set the "
+                "channel's 'domain': [0, null]")
+    return ("write 'scale' as \"linear\", \"log\" or \"symlog\", and the range as "
+            "the channel's 'domain': [min, max]; other scale settings do not exist")
 
 
 def _vega_lite_hint(parent: tuple, name: str) -> str | None:
@@ -127,6 +174,10 @@ def _vega_lite_hint(parent: tuple, name: str) -> str | None:
     if not parent and name in dialects.VL_UNSUPPORTED:
         return (f"Vega-Lite's {name!r} has no equivalent here; "
                 f"{dialects.VL_UNSUPPORTED[name]}")
+    if name == "stack" and parent[:1] == ("encoding",):
+        return "only plain stacking exists: true or 'zero'"
+    if name in ("row", "column") and parent == ("encoding",):
+        return "there is one 'facet' channel; keep a single one of row/column"
     if parent == ("data",) and name in dialects.VL_DATA_SOURCE_KEYS:
         return ("the DataFrame is an argument to plot(), not part of the contract; "
                 "'data' here means filters, sort and limit")

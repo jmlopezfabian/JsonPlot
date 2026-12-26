@@ -1,23 +1,21 @@
-# The floor `uv run evals gate` holds, in right outcomes over dataset v1's 144
+# The floor `uv run evals gate` holds, in right outcomes over dataset v2's 144
 # requests. Scoring a recording is deterministic, so these do not drift on their
 # own: they move when the framework changes what a contract means, which is
 # exactly what the gate is watching for. A few points of slack below the
 # measured number, so that a single item changing its mind is a review comment
 # rather than a broken build.
 #
-# Re-measured 2026-09-18, after `validate` started refusing a viz_type the
-# chosen backend cannot draw. That took 32 contracts across the three models out
-# of "valid", and the scores with it — the gate caught the drop against the
-# previous floors, which is what it is for.
+# Re-measured 2026-12-25 for jsonplot 0.2: a new briefing, and two requests that
+# stopped being impossible (dataset v2).
 
-[v1-baseline."qwen2.5:7b-instruct"]
-briefing = 65
-"briefing+repair" = 74
+[v2-baseline."qwen2.5:7b-instruct"]
+briefing = 76
+"briefing+repair" = 86
 
-[v1-baseline."gemma4:e4b"]
-briefing = 85
-"briefing+repair" = 87
+[v2-baseline."gemma4:e4b"]
+briefing = 83
+"briefing+repair" = 81
 
-[v1-baseline."llama3.2:3b"]
-briefing = 30
-"briefing+repair" = 29
+[v2-baseline."llama3.2:3b"]
+briefing = 37
+"briefing+repair" = 36
