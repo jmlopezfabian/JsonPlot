@@ -60,6 +60,7 @@ nav:
   - For agents:
       - Driving it from an agent: agents.md
       - The contract: CONTRACT.md
+      - As an MCP server: mcp.md
       - A Pydantic AI agent: notebook.ipynb
   - Measured:
       - What pays the rent: blog/paying-the-rent.md

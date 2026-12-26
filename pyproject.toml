@@ -48,6 +48,8 @@ dependencies = [
 [project.optional-dependencies]
 seaborn = ["seaborn>=0.13"]
 streamlit = ["streamlit>=1.30"]
+# the `jsonplot-mcp` server; 2.x renamed FastMCP to MCPServer
+mcp = ["mcp>=2.1", "pyarrow>=14"]
 
 [project.urls]
 Repository = "https://github.com/jmlopezfabian/JsonPlot"
@@ -57,11 +59,13 @@ Issues = "https://github.com/jmlopezfabian/JsonPlot/issues"
 
 [project.scripts]
 jsonplot = "jsonplot.cli:main"
+jsonplot-mcp = "jsonplot.mcp:main"
 
 [dependency-groups]
 dev = [
     "ipykernel>=7.3.0",
     "jsonplot-evals",
+    "mcp>=2.1",
     "nbclient>=0.11.0",
     "nbformat>=5.11.1",
     "pydantic-ai>=2.38.0",
