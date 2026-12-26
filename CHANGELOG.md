@@ -17,6 +17,8 @@ All notable changes to `jsonplot` are listed here. The format follows
   from outside the package.
 - `jp.to_vega_lite`, `st_plot(interactive=True)` and `jsonplot vega-lite`:
   interactive output, computed by the same pipeline as the image.
+- `jsonplot.dashboard`: a JSON contract for a whole page (controls, KPIs, charts,
+  tables, text), its validation and briefing, and `jps.st_dashboard` to draw it.
 - `color.scheme`, `bin.step`, colour on matplotlib box plots, and `annotate` on
   lines and areas now do what they say.
 - `py.typed`: type checkers now read the annotations of the installed package.

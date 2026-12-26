@@ -3,6 +3,7 @@
 from .api import (
     build_frame, describe_dataframe, inspect, plot, resolve, supported, validate,
 )
+from .dashboard import dashboard_contract, validate_dashboard
 from .export import to_vega_lite
 from .binding.errors import Code, SpecError, SpecErrorGroup
 from .render.base import RenderContext, Renderer
@@ -17,8 +18,8 @@ __version__ = "0.2.0"
 __all__ = [
     "Capability", "Code", "RenderContext", "Renderer", "Spec", "SpecError",
     "SpecErrorGroup", "build_frame",
-    "capability_summary", "contract", "describe_dataframe", "inspect",
+    "capability_summary", "contract", "dashboard_contract", "describe_dataframe", "inspect",
     "json_schema",
     "plot", "register", "resolve", "supported", "to_vega_lite",
-    "tool_definition", "unregister", "validate",
+    "tool_definition", "unregister", "validate", "validate_dashboard",
 ]

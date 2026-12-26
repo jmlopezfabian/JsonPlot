@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "title": "Sales",
+  "description": "Orders from January 2024 to June 2025.",
+  "controls": [
+    {"field": "region", "type": "multiselect", "label": "Region"},
+    {"field": "channel", "type": "select", "label": "Channel"},
+    {"field": "date", "type": "date_range", "label": "Dates"},
+    {"field": "units", "type": "number_range", "label": "Units per order"}
+  ],
+  "columns": 3,
+  "items": [
+    {"kpi": {"field": "revenue", "agg": "sum", "label": "Revenue", "format": "compact", "prefix": "$"}},
+    {"kpi": {"agg": "count", "label": "Orders"}},
+    {"kpi": {"field": "satisfaction", "agg": "mean", "label": "Satisfaction", "decimals": 2, "suffix": " / 5"}},
+    {"chart": {"viz_type": "line", "x_axis": "date", "y_axis": "revenue", "agg": "sum", "time_unit": "month", "group_by": "region", "title": "Revenue by month"}, "width": 2},
+    {"chart": {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum", "title": "All regions"}, "ignores": ["region"]},
+    {"text": "The bar chart **ignores** the region filter, so there is always something to compare with.", "width": 3},
+    {"table": {"title": "Largest orders", "columns": ["date", "region", "channel", "units", "revenue"], "limit": 20, "sort": "-revenue"}, "width": 3}
+  ]
+}
