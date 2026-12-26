@@ -43,7 +43,8 @@ from .render.driver import export, render
 from .spec.models import Output, Spec
 from .transform.pipeline import build_plot_frame
 
-__all__ = ["st_plot", "png", "active_theme", "show_errors"]
+__all__ = ["st_plot", "png", "active_theme", "show_errors",
+           "st_dashboard"]  # noqa: F822  (resolved by __getattr__)
 
 #: `width="stretch"` on `st.image` landed in 1.46; before that it was
 #: `use_container_width`.
@@ -246,3 +247,11 @@ def _option(name: str) -> str | None:
         return st.get_option(name)
     except Exception:
         return None
+
+
+def __getattr__(name: str) -> Any:
+    """`jps.st_dashboard`, imported on use: that module imports this one."""
+    if name == "st_dashboard":
+        from .dashboard.streamlit import st_dashboard
+        return st_dashboard
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

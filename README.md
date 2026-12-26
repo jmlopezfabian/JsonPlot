@@ -192,6 +192,21 @@ every rerun would leak one.
 jps.st_plot(spec, df, target=col2, theme="dark", errors="raise")
 ```
 
+## Dashboards
+
+A JSON contract and a DataFrame make a whole Streamlit page — filters, KPIs,
+charts, tables, text — with no generated code executed:
+
+```python
+import jsonplot.streamlit as jps
+
+jp.validate_dashboard(page, df)       # every error at once, nested charts included
+jps.st_dashboard(page, df, interactive=True)
+```
+
+`uv run streamlit run examples/dashboard_app.py` runs one; the syntax is in
+[Dashboards](https://jmlopezfabian.github.io/JsonPlot/dashboard/).
+
 ## Interactive charts
 
 `jp.to_vega_lite(spec, df)` turns the same contract into Vega-Lite, with
