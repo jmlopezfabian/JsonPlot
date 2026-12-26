@@ -44,6 +44,8 @@ pip install jsonplot                       # matplotlib only
 pip install "jsonplot[seaborn,streamlit]"  # with the optional extras
 ```
 
+Until 0.2.0 is on PyPI, use
+`pip install "jsonplot[seaborn,streamlit] @ git+https://github.com/jmlopezfabian/JsonPlot"`.
 From a clone of the repository, `uv sync` installs everything the tests need.
 
 ## Three dialects

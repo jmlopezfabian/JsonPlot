@@ -110,11 +110,11 @@ def bind(spec: Spec, df: pd.DataFrame) -> tuple[BoundSpec | None, list[SpecError
     """Spec × DataFrame -> BoundSpec. Collects every error it finds."""
     errors = check_options(spec)
     cap = CAPABILITIES[spec.viz_type]
-    df = ops.periods_to_dates(df)
     columns = list(df.columns)
 
     _check_channel_set(spec, cap, errors)
-    frame = _apply_filters(spec, df, columns, errors)
+    # after the filters: a period matches any date inside it, its first day does not
+    frame = ops.periods_to_dates(_apply_filters(spec, df, columns, errors))
 
     channels: dict[str, BoundChannel] = {}
     for role, ch in spec.encoding.items():

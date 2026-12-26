@@ -10,6 +10,7 @@ and its result is written into the data.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import matplotlib.dates as mdates
 import numpy as np
@@ -75,7 +76,7 @@ class View:
             CAPABILITIES[la.viz_type].from_zero
             for la in self.bound.layers if la.axis == "left")
 
-    @property
+    @cached_property
     def floor(self) -> float | None:
         """Where bars start on a log axis, which has no zero to start from: one
         place for every facet and layer, or their lengths would not compare."""
@@ -479,13 +480,23 @@ def scatter(view: View) -> list[Part]:
 
 
 def _with_lines(view: View, low: float, high: float) -> tuple[float, float]:
-    """The range of the bins, widened to show any reference line on x."""
-    pad = 0.06 * (high - low)
+    """The range of the bins, widened to show any reference line on x. The room
+    past a line is measured as the axis draws it: on a log scale a share of the
+    plain range would reach below zero."""
+    kind = view.bound.spec.encoding.x.scale
+    if kind == "log":
+        there, back = np.log10, lambda v: 10.0 ** v
+    elif kind == "symlog":
+        there = lambda v: np.sign(v) * np.log1p(abs(v) / 2)  # noqa: E731
+        back = lambda v: np.sign(v) * 2 * np.expm1(abs(v))  # noqa: E731
+    else:
+        there = back = float
+    pad = 0.06 * (there(high) - there(low))
     for line_ in view.style.reference_lines or []:
         if line_.axis == "x":
             at = number_millis(line_.value) if isinstance(line_.value, str) else line_.value
-            low = min(low, at - pad) if at <= low else low
-            high = max(high, at + pad) if at >= high else high
+            low = min(low, float(back(there(at) - pad))) if at <= low else low
+            high = max(high, float(back(there(at) + pad))) if at >= high else high
     return low, high
 
 
