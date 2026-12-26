@@ -11,18 +11,22 @@ from __future__ import annotations
 
 import pandas as pd
 
-from ..binding.binder import BoundChannel, BoundSpec, limit_role
+from ..binding.binder import BoundChannel, BoundSpec, limit_role, sort_role
 from . import ops
 
 #: Fixed order of application. Changing it changes results, so it lives here
 #: and only here.
 STAGES = ("filter", "derive", "aggregate", "sort", "limit")
 
+#: The series or facet a null value belongs to.
+MISSING = "(missing)"
+
 
 def build_plot_frame(bound: BoundSpec) -> pd.DataFrame:
     """BoundSpec -> DataFrame ready to draw (filters already applied in bind)."""
     pf = _project(bound)
     pf = _derive(pf, bound)
+    pf = _label_missing(pf, bound)
     pf = _aggregate(pf, bound)
     pf = _sort(pf, bound)
     pf = _limit(pf, bound)
@@ -30,6 +34,31 @@ def build_plot_frame(bound: BoundSpec) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------
+
+
+def build_layer_frames(bound: BoundSpec, base: pd.DataFrame) -> list[pd.DataFrame]:
+    """One frame of `x` and `y` per layer, over the x values of the base chart
+    and in its order: the base decides which categories exist, after `sort` and
+    `limit`."""
+    x = bound.get("x")
+    order = {value: i for i, value in enumerate(categories(base, "x"))}
+    out = []
+    for layer in bound.layers:
+        pf = pd.DataFrame({"x": bound.frame[x.field]}, index=bound.frame.index)
+        if x.time_unit:
+            pf["x"] = ops.apply_time_unit(pf["x"], x.time_unit)
+        if x.bin is not None:
+            pf["x"] = ops.apply_bin(pf["x"], x.bin)
+        pf["y"] = bound.frame[layer.y.field] if layer.y.field else pd.NA
+        pf = pf.dropna(subset=["x"])
+        if layer.y.aggregate:
+            pf = ops.aggregate(pf, ["x"], {"y": layer.y.aggregate})
+        pf = pf.dropna(subset=["y"])
+        pf = pf[pf["x"].isin(list(order))]
+        ranks = [order[value] for value in pf["x"]]
+        pf = pf.iloc[sorted(range(len(ranks)), key=ranks.__getitem__)]
+        out.append(pf.reset_index(drop=True))
+    return out
 
 
 def _project(bound: BoundSpec) -> pd.DataFrame:
@@ -49,8 +78,21 @@ def _derive(pf: pd.DataFrame, bound: BoundSpec) -> pd.DataFrame:
             continue
         if ch.time_unit:
             pf[role] = ops.apply_time_unit(pf[role], ch.time_unit)
-        if ch.bin is not None:
+        # a histogram keeps its rows: the bins are cut when it is drawn
+        if ch.bin is not None and not (bound.viz_type == "hist" and role == "x"):
             pf[role] = ops.apply_bin(pf[role], ch.bin)
+    return pf
+
+
+def _label_missing(pf: pd.DataFrame, bound: BoundSpec) -> pd.DataFrame:
+    """A missing series or facet is drawn as its own, not dropped unannounced."""
+    for role in ("color", "style", "facet"):
+        ch = bound.get(role)
+        if ch is None or ch.type == "quantitative" or role not in pf.columns:
+            continue
+        missing = pf[role].isna()
+        if missing.any():
+            pf[role] = pf[role].astype(str).astype(object).where(~missing, MISSING)
     return pf
 
 
@@ -81,7 +123,7 @@ def _sort(pf: pd.DataFrame, bound: BoundSpec) -> pd.DataFrame:
     sort = bound.spec.data.sort
     if sort is None:
         return _default_sort(pf, bound)
-    key = _resolve_key(sort.by, bound, pf)
+    key = sort_role(sort.by, bound.channels)
     if key is None:
         return pf
     return ops.sort_frame(pf, key, sort.order)
@@ -99,15 +141,6 @@ def _default_sort(pf: pd.DataFrame, bound: BoundSpec) -> pd.DataFrame:
     if isinstance(pf["x"].dtype, pd.CategoricalDtype) and pf["x"].dtype.ordered:
         return pf.sort_values("x", kind="stable")
     return ops.sort_frame(pf, "x", "asc")
-
-
-def _resolve_key(by: str, bound: BoundSpec, pf: pd.DataFrame) -> str | None:
-    if by in pf.columns:
-        return by
-    for role, ch in bound.channels.items():  # allow sorting by source column name
-        if ch.field == by and role in pf.columns:
-            return role
-    return None
 
 
 def _limit(pf: pd.DataFrame, bound: BoundSpec) -> pd.DataFrame:

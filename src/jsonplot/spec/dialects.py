@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .capabilities import CAPABILITIES
+
 #: flat key -> canonical path (list of segments).
 _CHANNEL_KEYS: dict[str, tuple[str, ...]] = {
     "x_axis": ("encoding", "x", "field"),
@@ -59,7 +61,7 @@ _DATA_KEYS: dict[str, tuple[str, ...]] = {
 _STYLE_KEYS = (
     "title", "subtitle", "x_label", "y_label", "legend_title",
     "palette", "theme", "figsize", "grid", "legend", "stacked",
-    "orientation", "annotate",
+    "orientation", "annotate", "reference_lines",
 )
 
 _OUTPUT_KEYS = {"dpi": "dpi", "path": "path", "transparent": "transparent"}
@@ -75,13 +77,14 @@ _VIZ_VALUES = {
     "histogram": "hist", "histplot": "hist",
     "boxplot": "box", "violinplot": "violin",
     "areachart": "area",
+    "rect": "heatmap",
     # Vega-Lite marks
     "point": "scatter", "circle": "scatter", "square": "scatter", "tick": "scatter",
     "trail": "line",
 }
 
 #: Which of those synonyms came from Vega-Lite (`boxplot` predates it here).
-_VL_MARK_VALUES = ("point", "circle", "square", "tick", "trail", "boxplot")
+_VL_MARK_VALUES = ("point", "circle", "square", "tick", "trail", "boxplot", "rect")
 
 # --------------------------------------------------------------------------
 # Vega-Lite
@@ -124,7 +127,9 @@ _VL_IGNORED = ("$schema",)
 VL_UNSUPPORTED = {
     "transform": "use aggregate, bin or time_unit on the channel, and "
                  "data.filters, data.sort and data.limit for the rest",
-    "layer": "one chart per contract; draw the second one separately",
+    "layer": "keep the first chart in viz_type/encoding and put the others in "
+             "the top-level 'layers' list: [{\"viz_type\": \"line\", "
+             "\"y\": {...}, \"axis\": \"right\"}]",
     "hconcat": "one chart per contract; draw the second one separately",
     "vconcat": "one chart per contract; draw the second one separately",
     "concat": "one chart per contract; draw the second one separately",
@@ -165,7 +170,49 @@ def _from_vega_lite(raw: dict) -> dict:
     if isinstance(encoding, dict):
         out["encoding"] = _vl_encoding(encoding, out)
         _vl_horizontal(out)
+        _vl_zero(out)
     return out
+
+
+def _vl_zero(out: dict) -> None:
+    """Drop `scale.zero` where the chart already does what it asks.
+
+    Bars, areas and histograms start at zero whatever anyone says; lines and
+    points do not force it. A `zero` asking for the opposite is left in place,
+    so validation reports it.
+    """
+    viz = _canon_viz(out.get("viz_type") or out.get("mark") or "")
+    cap = CAPABILITIES.get(viz) if isinstance(viz, str) else None
+    encoding = out.get("encoding")
+    if cap is None or not isinstance(encoding, dict):
+        return
+    for role in ("x", "y"):
+        ch = encoding.get(role)
+        if not isinstance(ch, dict) or not isinstance(ch.get("scale"), dict):
+            continue
+        scale = ch["scale"]
+        # the channels have been swapped back by now: the measure is on y
+        if scale.get("zero") is (cap.from_zero and role == "y"):
+            rest = {k: v for k, v in scale.items() if k != "zero"}
+            ch = {k: v for k, v in ch.items() if k != "scale"}
+            encoding[role] = _vl_scale({**ch, "scale": rest} if rest else ch)
+
+
+def _vl_scale(ch: dict) -> dict:
+    """`scale: {"type": "log", "domain": [...]}` -> `scale` and `domain`.
+
+    Anything else in there is a real scale configuration this framework does not
+    have; the block is left whole, to be reported.
+    """
+    scale = ch.get("scale")
+    if not isinstance(scale, dict) or not scale or not set(scale) <= {"type", "domain"}:
+        return ch
+    ch = {k: v for k, v in ch.items() if k != "scale"}
+    if "type" in scale:
+        ch["scale"] = scale["type"]
+    if "domain" in scale:
+        ch.setdefault("domain", scale["domain"])
+    return ch
 
 
 def _vl_horizontal(out: dict) -> None:
@@ -198,13 +245,15 @@ def _vl_encoding(encoding: dict, out: dict) -> dict:
     """Rename the channels, then translate what is inside each one.
 
     When two Vega-Lite channels land on the same role — `row` and `column` are
-    both `facet` here — the first one wins and the second is dropped rather than
-    silently overwriting it.
+    both `facet` here — the first one is translated and the second is left as it
+    was, so it is reported instead of silently lost.
     """
     translated: dict = {}
     for name, channel in encoding.items():
         role = _VL_CHANNELS.get(name, name)
         if role in translated:
+            # left under its own name, so validation reports it
+            translated[name] = channel
             continue
         translated[role] = _vl_channel(role, channel, out)
     return translated
@@ -231,11 +280,7 @@ def _vl_channel(role: str, channel: Any, out: dict) -> Any:
         agg = ch["aggregate"].lower()
         ch["aggregate"] = _VL_AGGREGATES.get(agg, agg)
 
-    # scale: {"type": "log"} -> scale: "log". Anything else in there is a real
-    # scale configuration this framework does not have; leave it to be reported.
-    scale = ch.get("scale")
-    if isinstance(scale, dict) and set(scale) == {"type"}:
-        ch["scale"] = scale["type"]
+    ch = _vl_scale(ch)
 
     # axis/legend carry a title here, and only a title.
     for block in ("axis", "legend"):
@@ -250,7 +295,9 @@ def _vl_channel(role: str, channel: Any, out: dict) -> Any:
         order = _vl_sort(ch.pop("sort"), role)
         if order is not None:
             out.setdefault("sort", order)
-    if "stack" in ch:
+    # "normalize" and "center" are other charts, not spellings of stacking:
+    # they stay where they are and are reported
+    if "stack" in ch and ch["stack"] in (None, True, False, "zero", "none"):
         stack = ch.pop("stack")
         out.setdefault("stacked", bool(stack) and stack != "none")
 
@@ -266,10 +313,8 @@ def _vl_sort(value: Any, role: str) -> Any:
             return {"by": role, "order": "asc" if value.lower() == "ascending" else "desc"}
         return value                      # "-y" / "y": the flat shorthand already
     if isinstance(value, dict):
-        by = value.get("field") or value.get("encoding")
+        by = value.get("field") or value.get("encoding") or role
         order = str(value.get("order", "ascending")).lower()
-        if by is None:
-            return None
         return {"by": by, "order": "desc" if order.startswith("desc") else "asc"}
     return value                          # a list of categories: not supported here
 
@@ -282,7 +327,8 @@ def _is_number(value: Any) -> bool:
 KNOWN_KEYS = (
     set(_CHANNEL_KEYS) | set(_DATA_KEYS) | set(_STYLE_KEYS) | set(_OUTPUT_KEYS)
     | set(_VIZ_ALIASES) | {"viz_type", "version", "backend", "encoding", "data",
-                           "style", "output", "format", "width", "height"}
+                           "style", "output", "format", "width", "height",
+                           "layers"}
 )
 
 
@@ -327,6 +373,53 @@ def normalize(raw: Any) -> dict:
             out[key] = value
 
     _infer_orientation(raw, out)
+    _place_measure(raw, out)
+    if isinstance(out.get("layers"), list):
+        out["layers"] = [_layer(item) for item in out["layers"]]
+    return out
+
+
+def _place_measure(raw: dict, out: dict) -> None:
+    """The flat `agg` means "aggregate the measure", which is `y` on most charts
+    and `color` on a heatmap."""
+    viz = out.get("viz_type")
+    cap = CAPABILITIES.get(viz) if isinstance(viz, str) else None
+    encoding = out.get("encoding")
+    if (cap is None or cap.measure in (None, "y") or not isinstance(encoding, dict)
+            or not any(k in raw for k in ("agg", "aggregate", "aggregation"))):
+        return
+    y, measure = encoding.get("y"), encoding.get(cap.measure, {})
+    if isinstance(measure, str):
+        measure = {"field": measure}
+    if not isinstance(y, dict) or "aggregate" not in y or not isinstance(measure, dict):
+        return
+    y, measure = dict(y), dict(measure)
+    measure.setdefault("aggregate", y.pop("aggregate"))
+    encoding = {**encoding, cap.measure: measure, "y": y}
+    if not y:
+        encoding.pop("y")
+    out["encoding"] = encoding
+
+
+def _layer(layer: Any) -> Any:
+    """One entry of `layers`, with the same spellings the base chart accepts."""
+    if not isinstance(layer, dict):
+        return layer
+    out = {_VIZ_ALIASES.get(k, k): v for k, v in layer.items()}
+    if "viz_type" in out:
+        out["viz_type"] = _canon_viz(out["viz_type"])
+    encoding = out.get("encoding")
+    if isinstance(encoding, dict) and set(encoding) == {"y"} and "y" not in out:
+        out["y"] = out.pop("encoding")["y"]
+    for key in ("y_axis", "yaxis"):
+        if key in out and "y" not in out:
+            out["y"] = out.pop(key)
+    for key in ("agg", "aggregate", "aggregation"):
+        if key in out and isinstance(out.get("y"), (str, dict)):
+            y = {"field": out["y"]} if isinstance(out["y"], str) else out["y"]
+            out["y"] = {"aggregate": out.pop(key), **y}
+    if isinstance(out.get("y"), dict):
+        out["y"] = _vl_channel("y", out["y"], {})
     return out
 
 
@@ -351,6 +444,8 @@ def _canon_viz(value: Any) -> Any:
     if isinstance(value, dict):
         # Vega-Lite: {"mark": {"type": "bar", "point": true, ...}}
         value = value.get("type", value)
+    if isinstance(value, str) and value in CAPABILITIES:
+        return value  # a registered type is spelled however it was registered
     if isinstance(value, str):
         key = value.strip().lower().replace(" ", "").replace("_", "")
         return _VIZ_VALUES.get(key, value.strip().lower())

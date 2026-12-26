@@ -76,6 +76,34 @@ CONTRACTS = {
         "x_axis": "region", "y_axis": "satisfaction",
         "title": "Satisfaction by region",
     },
+    "13_heatmap": {
+        "viz_type": "heatmap",
+        "encoding": {
+            "x": {"field": "date", "time_unit": "quarter"},
+            "y": {"field": "region"},
+            "color": {"field": "revenue", "aggregate": "sum"},
+        },
+        "title": "Revenue by region and quarter", "annotate": True,
+    },
+    "14_reference_line": {
+        "viz_type": "line",
+        "encoding": {
+            "x": {"field": "date", "time_unit": "month"},
+            "y": {"field": "satisfaction", "aggregate": "mean",
+                  "domain": [1, 5]},
+        },
+        "title": "Monthly satisfaction against the goal",
+        "reference_lines": [{"value": 4.5, "label": "goal"}],
+    },
+    "15_layers": {
+        "viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+        "sort": "-y",
+        "layers": [{"viz_type": "line", "axis": "right",
+                    "y": {"field": "satisfaction", "aggregate": "mean",
+                          "domain": [1, 5]}}],
+        "title": "Revenue and satisfaction by region",
+    },
+
 }
 
 

@@ -13,11 +13,12 @@ import pandas as pd
 from .binding.binder import BoundSpec, bind
 from .binding.dtypes import describe_column
 from .binding.errors import SpecError, SpecErrorGroup
-from .render.driver import export, render
+from .binding.options import check_options
+from .render.driver import close, export, render
 from .render.registry import available
 from .spec.models import Output, Spec
 from .spec.parse import parse_spec
-from .transform.pipeline import build_plot_frame
+from .transform.pipeline import build_layer_frames, build_plot_frame
 
 __all__ = [
     "plot", "validate", "build_frame", "describe_dataframe", "inspect",
@@ -33,11 +34,19 @@ def plot(spec: Any, df: pd.DataFrame, output: str | None = None):
     contract cannot be executed; its errors are JSON-serializable.
     """
     bound = resolve(spec, df)
-    pf = build_plot_frame(bound)
-    fig = render(bound, pf)
-    out = bound.spec.output if output is None else Output(format=output,
-                                                          dpi=bound.spec.output.dpi)
-    return export(fig, out)
+    out = bound.spec.output
+    if output is not None:  # the argument changes the format and nothing else
+        out = Output.model_validate({**out.model_dump(), "format": output})
+    fig = render(bound, build_plot_frame(bound))
+    keep = False
+    try:
+        result = export(fig, out)
+        keep = result is fig
+        return result
+    finally:
+        # pyplot holds every figure it made; only the caller's one stays open
+        if not keep:
+            close(fig)
 
 
 def validate(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
@@ -51,7 +60,7 @@ def validate(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
     if errors or parsed is None:
         return errors
     if df is None:
-        return []
+        return check_options(parsed)
     _, bind_errors = bind(parsed, df)
     return bind_errors
 
@@ -61,8 +70,17 @@ def build_frame(spec: Any, df: pd.DataFrame) -> pd.DataFrame:
 
     It is the core's boundary, so it is also the place to check that a contract
     does what you think it does, without looking at a single pixel.
+
+    With `layers` it is one long table: the base chart's rows with `layer` 0,
+    then each layer's `x` and `y` with `layer` 1, 2, 3.
     """
-    return build_plot_frame(resolve(spec, df))
+    bound = resolve(spec, df)
+    pf = build_plot_frame(bound)
+    if not bound.layers:
+        return pf
+    frames = [pf, *build_layer_frames(bound, pf)]
+    return pd.concat([f.assign(layer=i) for i, f in enumerate(frames)],
+                     ignore_index=True)
 
 
 def resolve(spec: Any, df: pd.DataFrame) -> BoundSpec:
@@ -117,6 +135,12 @@ def inspect(spec: Any, df: pd.DataFrame) -> dict:
         plot_frame={"n_rows": int(len(pf)), "columns": list(pf.columns),
                     "head": pf.head(5).to_dict("records")},
     )
+    if bound.layers:
+        report["layers"] = [
+            {"viz_type": layer.viz_type, "axis": layer.axis, "field": layer.y.field,
+             "aggregate": layer.y.aggregate, "n_rows": int(len(frame)),
+             "head": frame.head(5).to_dict("records")}
+            for layer, frame in zip(bound.layers, build_layer_frames(bound, pf))]
     return report
 
 

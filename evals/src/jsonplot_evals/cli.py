@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="run models over the dataset and score them")
-    run.add_argument("--dataset", default="v1")
+    run.add_argument("--dataset", default="v2")
     run.add_argument("--split", nargs="*", default=[DEFAULT_SPLIT],
                      help="splits to run (default: readme)")
     run.add_argument("--items", nargs="*", help="run only these item ids")
@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("-q", "--quiet", action="store_true", help="only print the table")
 
     gate = sub.add_parser("gate", help="fail the build when the recorded numbers slip")
-    gate.add_argument("--dataset", default="v1")
+    gate.add_argument("--dataset", default="v2")
     gate.add_argument("--split", nargs="*", default=["readme", "core"])
     gate.add_argument("--items", nargs="*", help="gate only these item ids")
     gate.add_argument("--model", nargs="*", default=[DEFAULT_MODEL])
@@ -70,7 +70,8 @@ def main(argv: list[str] | None = None) -> int:
 
     abl = sub.add_parser("ablation",
                          help="what each section of the briefing is paying for")
-    abl.add_argument("--dataset", default="v1")
+    abl.add_argument("--dataset", default="v1",
+                     help="default: v1, the one with a recorded ablation")
     abl.add_argument("--split", nargs="*", default=["readme", "core"])
     abl.add_argument("--model", default=DEFAULT_MODEL)
     abl.add_argument("--run", default=None, help="recording of the minus: conditions")

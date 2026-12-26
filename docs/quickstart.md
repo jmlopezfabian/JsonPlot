@@ -15,7 +15,7 @@
     ```
 
 `seaborn` and `streamlit` are optional: without them the library still draws
-`bar`, `line`, `area`, `scatter`, `hist` and `box` on matplotlib.
+`bar`, `line`, `area`, `scatter`, `hist`, `box` and `heatmap` on matplotlib.
 
 ## Draw something
 
@@ -89,7 +89,9 @@ if errors:
     # COLUMN_NOT_FOUND encoding.y.field ['revenue']
 ```
 
-`validate` returns every problem, not the first. With no DataFrame it checks the
+`validate` returns every problem, not the first. That includes options the chart
+cannot honour (`stacked` on a line, a log scale over zeros, a theme that does
+not exist): nothing in a contract is silently ignored. With no DataFrame it checks the
 shape alone. See [Errors](errors.md).
 
 ## See what it understood

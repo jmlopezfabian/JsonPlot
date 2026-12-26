@@ -81,11 +81,13 @@ def test_channel_names(name, role):
 
 
 def test_two_vega_lite_channels_on_one_role_do_not_overwrite_each_other():
-    """`row` and `column` are both `facet` here; the second is dropped, not merged."""
-    spec = canonical({"mark": "bar", "encoding": {"x": "a", "y": "b",
-                                                  "row": {"field": "region"},
-                                                  "column": {"field": "channel"}}})
-    assert spec.encoding.facet.field == "region"
+    """`row` and `column` are both `facet` here; the second is reported, not
+    merged and not silently dropped."""
+    spec, errors = parse_spec({"mark": "bar", "encoding": {
+        "x": "a", "y": "b", "row": {"field": "region"},
+        "column": {"field": "channel"}}})
+    assert spec is None
+    assert [e.path for e in errors] == ["encoding.column"]
 
 
 def test_a_channel_sort_becomes_a_data_sort():
@@ -110,14 +112,23 @@ def test_an_explicit_sort_beats_the_channel_one():
     assert spec.data.sort.by == "x"
 
 
-@pytest.mark.parametrize("stack, expected", [("zero", True), ("normalize", True),
-                                             (True, True), (None, False)])
+@pytest.mark.parametrize("stack, expected", [("zero", True), (True, True),
+                                             (None, False)])
 def test_stack_becomes_style_stacked(stack, expected):
     spec = canonical({"mark": "bar", "encoding": {
         "x": "region", "y": {"field": "revenue", "aggregate": "sum", "stack": stack},
         "color": "channel",
     }})
     assert spec.style.stacked is expected
+
+
+@pytest.mark.parametrize("stack", ["normalize", "center"])
+def test_a_stack_this_cannot_draw_is_reported(stack):
+    _, errors = parse_spec({"mark": "bar", "encoding": {
+        "x": "region", "y": {"field": "revenue", "aggregate": "sum", "stack": stack},
+        "color": "channel",
+    }})
+    assert [e.path for e in errors] == ["encoding.y.stack"]
 
 
 def test_scale_axis_and_legend_objects():
@@ -132,9 +143,9 @@ def test_scale_axis_and_legend_objects():
 
 
 def test_a_scale_this_framework_does_not_have_is_reported_not_swallowed():
-    """Only `{"type": ...}` translates; a real scale config must not vanish."""
+    """Only `type` and `domain` translate; other scale config must not vanish."""
     _, errors = parse_spec({"mark": "point", "encoding": {
-        "x": {"field": "a", "scale": {"type": "log", "domain": [1, 100]}}, "y": "b"}})
+        "x": {"field": "a", "scale": {"type": "log", "nice": False}}, "y": "b"}})
     assert errors and errors[0].path.startswith("encoding.x.scale")
 
 

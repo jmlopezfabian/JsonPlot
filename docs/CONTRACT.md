@@ -58,8 +58,9 @@ A channel may be written as a bare string — `"x": "region"` means
 | `hist` | `x` | `color`, `facet` | no | `matplotlib`, `seaborn` |
 | `box` | `y` | `x`, `color`, `facet` | no | `matplotlib`, `seaborn` |
 | `violin` | `y` | `x`, `color`, `facet` | no | `seaborn` |
+| `heatmap` | `x`, `y`, `color` | `facet` | yes, over `color` | `matplotlib`, `seaborn` |
 
-Aggregating types (`bar`, `line`, `area`) need an `aggregate` on their measure — see rule 5. The others draw one mark per row.
+Aggregating types (`bar`, `line`, `area`, `heatmap`) need an `aggregate` on their measure — see rule 5. The others draw one mark per row.
 
 What each one is for:
 
@@ -70,6 +71,9 @@ What each one is for:
 - `hist` — Distribution of a quantitative field.
 - `box` — Five-number summary per category.
 - `violin` — Density per category. Requires the seaborn backend.
+- `heatmap` — A grid of x by y cells, shaded by the value in `color`.
+
+**Two measures in one chart** (a second y axis): the top-level `layers`, 1–3 entries over a `bar`, `line`, `area` base, matplotlib only, without `color`, `facet`, `style` or horizontal. Each is `{"viz_type": "line", "y": {"field": "<column>", "aggregate": "mean"}, "axis": "right"}`; `viz_type` is `bar`, `line`, `area`, `scatter` and `axis` `left`, `right` (default `left`).
 
 ## Channels
 
@@ -84,6 +88,7 @@ Accepted scale types per role, by chart type (a role not listed accepts any):
 - `hist` — x: quantitative/temporal; color: nominal/ordinal/temporal; facet: nominal/ordinal/temporal
 - `box` — x: nominal/ordinal; y: quantitative; color: nominal/ordinal/temporal; facet: nominal/ordinal/temporal
 - `violin` — x: nominal/ordinal; y: quantitative; color: nominal/ordinal/temporal; facet: nominal/ordinal/temporal
+- `heatmap` — x: nominal/ordinal/temporal/quantitative; y: nominal/ordinal/temporal/quantitative; color: quantitative; facet: nominal/ordinal/temporal
 
 Keys inside a channel object:
 
@@ -91,11 +96,12 @@ Keys inside a channel object:
 - `type` — one of `quantitative`, `nominal`, `ordinal`, `temporal`.
 - `aggregate` — one of `sum`, `mean`, `median`, `min`, `max`, `count`, `nunique`, `std`.
 - `time_unit` — one of `day`, `week`, `month`, `quarter`, `year`; buckets a temporal field.
-- `bin` — `true`, an integer (max number of bins), or `{"maxbins": 10, "step": 5}`.
-- `scale` — one of `linear`, `log`, `symlog`.
+- `bin` — numbers only: `true`, an integer (max number of bins), `{"maxbins": 10}`, or `{"step": 5}` for a bin every 5 units.
+- `scale` — one of `linear`, `log`, `symlog`; only on a quantitative `x` or `y`.
+- `domain` — `[min, max]` of a number or date axis (`x` or `y`); either may be `null`. Bars, areas and histograms must keep 0 on `y`.
 - `title` — axis or legend label for this channel.
 
-Extra keys on specific roles: `color.scheme` (palette override), `size.range` ([min, max] marker area in points²), `facet.columns` (0 = automatic grid), `facet.share_x`, `facet.share_y`.
+Extra keys on specific roles: `color.scheme` (overrides `style.palette`; for a quantitative color, `blue` or a matplotlib colormap), `size.range` ([min, max] marker area in points²), `facet.columns` (0 = automatic grid), `facet.share_x`, `facet.share_y`.
 
 ## data — filtering, sorting, limiting
 
@@ -121,7 +127,7 @@ Extra keys on specific roles: `color.scheme` (palette override), `size.range` ([
 - `filters[].op` — one of `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`, `between`, `contains`, `isnull`, `notnull`.
   `in`/`not_in` take a list; `between` takes `[min, max]`; `isnull`/`notnull` take no `value`.
 - `sort` — an object with `by` (`"x"`, `"y"`, or a column name) and `order` (`asc`, `desc`), or the shorthand `"-y"` for descending by `y`.
-- `limit` — keeps the first N categories **after** sorting. Use it with `sort` for a top-N.
+- `limit` — keeps the first N categories of the `x` axis **after** sorting, each with all its series. Use it with `sort` for a top-N. It does not limit `color` or `facet`; use a filter for those.
 
 ## style — presentation
 
@@ -140,8 +146,13 @@ Extra keys on specific roles: `color.scheme` (palette override), `size.range` ([
 | `stacked` | `true` / `false` | `False` |
 | `orientation` | `vertical`, `horizontal` | `'vertical'` |
 | `annotate` | `true` / `false` | `False` |
+| `reference_lines` | list of `{"axis": "x"/"y", "value": …, "label": …}` on a number or date axis | `None` |
 
-`stacked` applies to `bar` and `area`; `orientation: "horizontal"` flips the bars (long category labels read better that way).
+An option a chart cannot honour is rejected, never ignored:
+
+- `stacked` — `bar`, `area`, `hist` (a histogram with `color` always stacks). Stacked `bar` and `area` need `sum` or `count`: a stack of means has no meaning. The seaborn backend does not stack bars.
+- `orientation: "horizontal"` — `bar`, `box`, `violin`; long category labels read better that way.
+- `annotate` — `bar`, `line`, `area`, `heatmap`.
 
 ## output
 
@@ -182,9 +193,9 @@ equally valid; when a contract carries both, the canonical block wins.
 
 `viz_type` itself may be spelled `chart_type`, `kind`, `mark`, `plot_type`, `type`.
 
-`viz_type` synonyms: `areachart` → `area`, `barh` → `bar`, `barplot` → `bar`, `bars` → `bar`, `boxplot` → `box`, `circle` → `scatter`, `column` → `bar`, `histogram` → `hist`, `histplot` → `hist`, `linechart` → `line`, `lineplot` → `line`, `point` → `scatter`, `points` → `scatter`, `scatterplot` → `scatter`, `square` → `scatter`, `tick` → `scatter`, `timeseries` → `line`, `trail` → `line`, `violinplot` → `violin`.
+`viz_type` synonyms: `areachart` → `area`, `barh` → `bar`, `barplot` → `bar`, `bars` → `bar`, `boxplot` → `box`, `circle` → `scatter`, `column` → `bar`, `histogram` → `hist`, `histplot` → `hist`, `linechart` → `line`, `lineplot` → `line`, `point` → `scatter`, `points` → `scatter`, `rect` → `heatmap`, `scatterplot` → `scatter`, `square` → `scatter`, `tick` → `scatter`, `timeseries` → `line`, `trail` → `line`, `violinplot` → `violin`.
 
-These `style` keys are also accepted at the top level: `title`, `subtitle`, `x_label`, `y_label`, `legend_title`, `palette`, `theme`, `figsize`, `grid`, `legend`, `stacked`, `orientation`, `annotate`. And these `output` keys: `dpi`, `path`, `transparent`, `format`.
+These `style` keys are also accepted at the top level: `title`, `subtitle`, `x_label`, `y_label`, `legend_title`, `palette`, `theme`, `figsize`, `grid`, `legend`, `stacked`, `orientation`, `annotate`, `reference_lines`. And these `output` keys: `dpi`, `path`, `transparent`, `format`.
 
 ## Vega-Lite spellings
 
@@ -201,6 +212,7 @@ Accepted, and what each becomes:
 | `"mark": "boxplot"` | `"viz_type": "box"` |
 | `"mark": "circle"` | `"viz_type": "scatter"` |
 | `"mark": "point"` | `"viz_type": "scatter"` |
+| `"mark": "rect"` | `"viz_type": "heatmap"` |
 | `"mark": "square"` | `"viz_type": "scatter"` |
 | `"mark": "tick"` | `"viz_type": "scatter"` |
 | `"mark": "trail"` | `"viz_type": "line"` |
@@ -211,10 +223,10 @@ Accepted, and what each becomes:
 | `timeUnit` | `time_unit`; the `year…` forms map to the bucket they name |
 | `"type": "Q"` / `"N"` / `"O"` / `"T"` | `quantitative`, `nominal`, `ordinal`, `temporal` |
 | `average`, `distinct`, `stdev`, `stdevp` | `mean`, `nunique`, `std`, `std` |
-| `scale: {"type": "log"}` | `scale: "log"` |
+| `scale: {"type": "log", "domain": […]}` | `scale: "log"`, `domain: […]` |
 | `axis: {"title": …}`, `legend: {"title": …}` | the channel's `title` |
 | a channel's `sort` (`"-y"`, `"descending"`, `{"field": …}`) | `data.sort` |
-| a channel's `stack` | `style.stacked` |
+| a channel's `stack` (`true`, `"zero"`, `"none"`) | `style.stacked` |
 | `width` and `height`, in pixels | `style.figsize`, in inches (at 100 px/inch) |
 | `$schema` | dropped; it names a Vega-Lite version, and this is not one |
 
@@ -222,7 +234,7 @@ Accepted, and what each becomes:
 pointing at the nearest thing that exists:
 
 - `transform` — use aggregate, bin or time_unit on the channel, and data.filters, data.sort and data.limit for the rest
-- `layer` — one chart per contract; draw the second one separately
+- `layer` — keep the first chart in viz_type/encoding and put the others in the top-level 'layers' list: [{"viz_type": "line", "y": {...}, "axis": "right"}]
 - `hconcat` — one chart per contract; draw the second one separately
 - `vconcat` — one chart per contract; draw the second one separately
 - `concat` — one chart per contract; draw the second one separately
@@ -242,9 +254,9 @@ renderer separately, so this block holds filters, sorting and limits only.
 2. Unknown keys are rejected — the contract is closed, not a free-form object.
 3. A channel needs `field` unless its `aggregate` is `count`.
 4. `mean`, `median`, `std`, `sum` only apply to numeric columns; `count` and `nunique` work on anything.
-5. **On a chart marked `aggregates` above, set the measure's `aggregate`.** The data is one row per record, so a category or a date appears many times and there is no single value to draw. `sum` is the right default for amounts and counts of things, `mean` for rates, scores and ratios. `scatter` and `hist` are the exception: they draw rows, and must not aggregate.
+5. **On a chart marked `aggregates` above, set the measure's `aggregate`.** The data is one row per record, so a category or a date appears many times and there is no single value to draw (on a `heatmap` the measure is `color`, not `y`). `sum` is the right default for amounts and counts of things, `mean` for rates, scores and ratios. The other types draw rows and must not aggregate (a `hist` may spell out `y: {"aggregate": "count"}`, which is what it draws anyway).
 6. A channel's `type` must be one the chart accepts for that role (see the per-type list above).
-7. `time_unit` and `scale: log` require a temporal and a positive numeric column respectively.
+7. `time_unit` needs a temporal column. `scale: log` needs every value drawn on that axis to be positive; use `symlog` when some are not.
 
 Errors come back as objects with `code`, `path`, `message`, `hint` and
 `did_you_mean`. When you receive them, fix the contract at `path` and
@@ -252,7 +264,7 @@ resend the whole contract — do not explain, do not apologize.
 
 ## A worked example
 
-*"monthly revenue by region for the last two regions, biggest first"*
+*"monthly revenue for North and South over the last six months"*
 
 ```json
 {
@@ -274,14 +286,23 @@ resend the whole contract — do not explain, do not apologize.
     }
   },
   "data": {
-    "sort": {
-      "by": "y",
-      "order": "desc"
-    },
-    "limit": 2
+    "filters": [
+      {
+        "field": "region",
+        "op": "in",
+        "value": [
+          "North",
+          "South"
+        ]
+      }
+    ],
+    "sort": "-x",
+    "limit": 6
   },
   "style": {
-    "title": "Monthly revenue by region"
+    "title": "Monthly revenue, North and South"
   }
 }
 ```
+
+`sort: "-x"` puts the latest month first, so `limit: 6` keeps the last six; a line is still drawn left to right.

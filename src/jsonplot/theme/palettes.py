@@ -89,6 +89,13 @@ def series_colors(name: str, n: int, mode: str = "light") -> list[str]:
     return list(pal[:n])
 
 
+def ramp_names() -> tuple[str, ...]:
+    """What a continuous `color.scheme` may name."""
+    from matplotlib import colormaps
+
+    return ("blue", "default", "muted", *colormaps)
+
+
 def sequential_cmap(name: str = "blue"):
     """Single-hue continuous map for magnitude."""
     if name in ("blue", "default", "muted"):

@@ -49,8 +49,14 @@ def _infer_dates(df: pd.DataFrame) -> pd.DataFrame:
             converted = pd.to_datetime(sample, format="ISO8601")
         except (ValueError, TypeError):
             continue
-        if converted.notna().all():
-            df[col] = pd.to_datetime(df[col], format="ISO8601", errors="coerce")
+        if not converted.notna().all():
+            continue
+        try:
+            # the sample only rules columns out: one later value that is not a
+            # date keeps the column as text, rather than erasing that value
+            df[col] = pd.to_datetime(df[col], format="ISO8601")
+        except (ValueError, TypeError):
+            continue
     return df
 
 
@@ -106,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     p_render.add_argument("spec")
     p_render.add_argument("data")
     p_render.add_argument("-o", "--out", default="plot.png")
-    p_render.add_argument("--dpi", type=int, default=150)
+    p_render.add_argument("--dpi", type=int, help="overrides output.dpi")
     p_render.add_argument("--no-parse-dates", action="store_true",
                           help="leave text columns as text")
 
@@ -155,12 +161,16 @@ def main(argv: list[str] | None = None) -> int:
         print(agent.errors_as_json(errors), file=sys.stderr)
         return 1
 
+    df = _read_data(args.data, not args.no_parse_dates)
     try:
-        fig = api.plot(spec, _read_data(args.data, not args.no_parse_dates))
+        output = api.resolve(spec, df).spec.output
+        # a figure whatever the contract's format says: the file is --out
+        fig = api.plot(spec, df, output="figure")
     except SpecErrorGroup as exc:
         print(exc.to_json(indent=2), file=sys.stderr)
         return 1
-    fig.savefig(args.out, dpi=args.dpi, bbox_inches="tight")
+    fig.savefig(args.out, dpi=args.dpi or output.dpi,
+                transparent=output.transparent, bbox_inches="tight")
     print(f"wrote {args.out}")
     return 0
 

@@ -84,10 +84,17 @@ channels means.
 
 ## Chart types
 
-`bar`, `line`, `area`, `scatter`, `hist`, `box` on matplotlib; `bar`, `line`,
-`scatter`, `hist`, `box`, `violin` on seaborn. Channels: `x`, `y`, `color`,
-`size`, `style`, `facet`, with aggregation, `time_unit`, `bin`, filters, sorting,
-limits, stacking and horizontal orientation.
+`bar`, `line`, `area`, `scatter`, `hist`, `box`, `heatmap` on matplotlib; `bar`,
+`line`, `scatter`, `hist`, `box`, `violin`, `heatmap` on seaborn. Channels: `x`,
+`y`, `color`, `size`, `style`, `facet`, with aggregation, `time_unit`, `bin`,
+filters, sorting, limits, stacking and horizontal orientation. Axes take a
+`domain` and `style.reference_lines`; `layers` draws up to three more measures
+over a bar, line or area, on the same or a second y axis (matplotlib only).
+New chart types can be [registered](docs/architecture.md#core-and-backends) from
+your own package.
+
+Not every type takes every option, and `jp.validate` says so: what a contract
+asks for is either drawn or rejected with a hint, never silently ignored.
 
 ## Telling a model what to write
 
@@ -116,30 +123,31 @@ The chart that was asked for, or a rejection where nothing could be drawn:
 
 | model | bare | vega_lite | briefing | briefing+repair |
 | --- | ---: | ---: | ---: | ---: |
-| `qwen2.5:7b-instruct` | 30/144 | 41/144 | 68/144 | 77/144 |
-| `gemma4:e4b` | 26/144 | 19/144 | 88/144 | 90/144 |
-| `llama3.2:3b` | 17/144 | 17/144 | 33/144 | 32/144 |
+| `qwen2.5:7b-instruct` | 28/144 | 39/144 | 79/144 | 89/144 |
+| `gemma4:e4b` | 25/144 | 18/144 | 86/144 | 84/144 |
+| `llama3.2:3b` | 15/144 | 15/144 | 40/144 | 39/144 |
 
 A contract that merely passes `jp.validate`, whatever it draws:
 
 | model | bare | vega_lite | briefing | briefing+repair |
 | --- | ---: | ---: | ---: | ---: |
-| `qwen2.5:7b-instruct` | 51/144 | 44/144 | 103/144 | 125/144 |
-| `gemma4:e4b` | 50/144 | 3/144 | 113/144 | 130/144 |
-| `llama3.2:3b` | 0/144 | 0/144 | 104/144 | 109/144 |
+| `qwen2.5:7b-instruct` | 51/144 | 43/144 | 98/144 | 122/144 |
+| `gemma4:e4b` | 36/144 | 4/144 | 115/144 | 134/144 |
+| `llama3.2:3b` | 0/144 | 0/144 | 107/144 | 113/144 |
 
 `bare` is the columns plus a sentence naming the flat keys; `vega_lite` asks for
 Vega-Lite and lets the dialect translate it; `briefing` is the generated
 contract; `briefing+repair` sends the validator's errors back once.
 
-Read the two tables together. The briefing is worth about as much as it looks
-on the second one and rather less on the first, and the repair round is where
-they come apart: it buys twenty-two contracts that validate and nine that are
-right. Most of what a repair loop fixes is a contract that still draws the wrong
-chart, because a loop that retries until the validator is happy is optimizing
-for the validator. Seventeen of the requests cannot be drawn at all — a 3D
-surface, one bar per respondent — and there a refusal is the right answer, which
-is the other thing the second table cannot see.
+Read the two tables together. The briefing is worth about as much as it looks on
+the second one and rather less on the first, and the repair round is where they
+come apart: for qwen it buys twenty-four contracts that validate and ten that
+are right, for gemma nineteen that validate and two fewer that are right. Most
+of what a repair loop fixes is a contract that still draws the wrong chart,
+because a loop that retries until the validator is happy is optimizing for the
+validator. Fifteen of the requests cannot be drawn at all — a 3D surface, one
+bar per respondent — and there a refusal is the right answer, which is the other
+thing the second table cannot see.
 
 Every answer is recorded in `evals/runs/`, so the command replays the tables
 above on a machine with no model installed, and a test fails when the first one

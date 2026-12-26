@@ -22,7 +22,7 @@ LEGACY_TASKS = {"bar_simple", "bar_top_n", "line_time", "line_series", "scatter"
 
 @pytest.fixture(scope="module")
 def ds():
-    return dataset.load("v1")
+    return dataset.load("v2")
 
 
 # -- the dataset ------------------------------------------------------------
@@ -52,14 +52,14 @@ def test_every_gold_scores_right_against_its_own_item(ds):
 
 
 def test_a_changed_frame_refuses_to_load(tmp_path, monkeypatch):
-    version = tmp_path / "v1"
+    version = tmp_path / "v2"
     version.mkdir()
     (version / "manifest.json").write_text(
-        json.dumps({"version": "v1", "frames": {"sales": "0000000000000000"}}))
+        json.dumps({"version": "v2", "frames": {"sales": "0000000000000000"}}))
     (version / "requests.jsonl").write_text("")
     monkeypatch.setattr(dataset, "DATA", tmp_path)
     with pytest.raises(dataset.DatasetError, match="changed"):
-        dataset.load("v1")
+        dataset.load("v2")
 
 
 # -- scoring ----------------------------------------------------------------
@@ -279,7 +279,7 @@ def no_langfuse(monkeypatch):
 
 def test_without_langfuse_tracing_does_nothing(no_langfuse, ds):
     """The gate, the tests and a replay must never need a server."""
-    tracer = tracing.tracer("v1-baseline", "v1")
+    tracer = tracing.tracer("v2-baseline", "v2")
     assert not tracer.enabled and not tracing.configured()
     with tracer.item(item(ds, "readme.hist"), "briefing", "a-model") as handle:
         handle.turn(None, "a-model", {}, "the prompt")
@@ -290,7 +290,7 @@ def test_without_langfuse_tracing_does_nothing(no_langfuse, ds):
 def test_asking_for_tracing_without_keys_is_an_error(no_langfuse):
     """Silently not tracing a run someone asked to trace wastes the run."""
     with pytest.raises(RuntimeError, match="LANGFUSE_PUBLIC_KEY"):
-        tracing.tracer("v1-baseline", "v1", enabled=True)
+        tracing.tracer("v2-baseline", "v2", enabled=True)
 
 
 def test_a_recording_lists_the_conditions_it_holds(tmp_path):
@@ -385,7 +385,7 @@ def test_the_gate_fails_when_the_briefing_moved(monkeypatch, tmp_path, ds, capsy
 def test_the_gate_fails_below_the_floor(monkeypatch, tmp_path, ds, capsys):
     _recorded(monkeypatch, tmp_path, ds, WRONG_HIST)
     floors = tmp_path / "thresholds.toml"
-    floors.write_text('[v1-baseline."qwen2.5:7b-instruct"]\nbriefing = 1\n')
+    floors.write_text('[v2-baseline."qwen2.5:7b-instruct"]\nbriefing = 1\n')
     assert cli.main([*GATE_ARGS, "--thresholds", str(floors)]) == 1
     # for the floor, not because the recording looked stale
     assert "below the floor" in capsys.readouterr().err
@@ -394,7 +394,7 @@ def test_the_gate_fails_below_the_floor(monkeypatch, tmp_path, ds, capsys):
 def test_the_gate_passes_when_the_recording_still_holds(monkeypatch, tmp_path, ds):
     _recorded(monkeypatch, tmp_path, ds, RIGHT_HIST)
     floors = tmp_path / "thresholds.toml"
-    floors.write_text('[v1-baseline."qwen2.5:7b-instruct"]\nbriefing = 1\n')
+    floors.write_text('[v2-baseline."qwen2.5:7b-instruct"]\nbriefing = 1\n')
     assert cli.main([*GATE_ARGS, "--thresholds", str(floors)]) == 0
 
 

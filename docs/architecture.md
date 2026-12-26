@@ -13,7 +13,7 @@ DataFrame ────────────────────┘       
 |---|---|---|---|
 | 1 · normalize | `spec/dialects.py` | raw dict | canonical dict |
 | 2 · validate | `spec/parse.py` | canonical dict | `Spec` or `list[SpecError]` |
-| 3 · bind | `binding/binder.py` | `Spec` × `DataFrame` | `BoundSpec` or errors |
+| 3 · bind | `binding/options.py`, `binding/binder.py` | `Spec` × `DataFrame` | `BoundSpec` or errors |
 | 4 · transform | `transform/pipeline.py` | `BoundSpec` | plot frame |
 | 5 · render | `render/driver.py` | plot frame | `Figure` |
 | 6 · export | `render/driver.py` | `Figure` | figure, png, svg or base64 |
@@ -29,6 +29,29 @@ matplotlib passed validation and raised at stage 5, which is the single failure
 mode the contract exists to rule out — an agent that validates before drawing
 had no way to find out. The eval is what surfaced it: 32 recorded contracts
 across three models validated and could not be drawn.
+
+## Honoured or rejected
+
+Every option in a contract is either drawn or reported by `validate`. Nothing
+is silently ignored: a chart that looks complete and is not what was asked is
+worse than an error, because nobody goes looking for it.
+
+The one allowance is a no-op that leaves the reader looking at the chart they
+would have got anyway: `stacked` on bars with a single series, `scale:
+"linear"`, `legend: "right"` with one series, a histogram that spells out its
+own `y: count`. Redundant is not wrong, and models write these constantly.
+
+Checks come in three layers, by what they need to know:
+
+| Layer | Needs | Examples |
+|---|---|---|
+| `binding/options.py` | the contract | unknown theme or palette; `stacked`, `orientation` or `annotate` on a type that cannot do it; an inverted `domain`; what `layers` cannot be combined with |
+| `binding/binder.py` | the columns | aggregates on a chart that draws rows; a `sort` by nothing drawn; too many bins |
+| `binder._check_drawn` | the plot frame | a log scale over values ≤ 0; a stack of means; nothing left to draw |
+
+The last layer builds the plot frame, so an aggregate is judged by its result
+and not by the rows that went in. Which types stack, rotate or annotate is
+declared in `CAPABILITIES`, and the briefing is written from the same flags.
 
 ## The plot frame
 
@@ -47,22 +70,69 @@ jp.build_frame({"viz_type": "bar", "x_axis": "region",
 
 ## Core and backends
 
-`spec/`, `binding/` and `transform/` never import matplotlib. A new backend
-implements `Renderer.draw(ax, ctx)` and registers itself:
+`spec/`, `binding/` and `transform/` never import matplotlib. A new backend or
+chart type implements `Renderer.draw(ax, ctx)` and registers itself. A type that
+does not exist yet also has to say what its contracts may contain:
 
 ```python
-from jsonplot.render.registry import register
-from jsonplot.render.base import Renderer
+import jsonplot as jp
 
-@register("waterfall", "matplotlib")
-class Waterfall(Renderer):
+@jp.register("waterfall", "matplotlib", capability=jp.Capability(
+    required=("x", "y"),
+    accepts={"x": ("nominal", "ordinal"), "y": ("quantitative",)},
+    aggregates=True, measure="y",
+    positional_x=True,   # x places categories: no scale, domain or lines there
+    from_zero=True,      # marks start at zero: a domain must include it
+    description="Running total, one step per category.",
+))
+class Waterfall(jp.Renderer):
     def draw(self, ax, ctx):
         ...   # ctx.pf is the plot frame; ctx.colors, the palette already assigned
 ```
 
-Titles, grid, legend and facets are the driver's job, identical for every type.
+The capability is what makes the type real: `viz_type` is checked against the
+live `CAPABILITIES` table rather than a closed `Literal`, and the JSON Schema,
+the tool definition, the briefing, `supported()` and `jsonplot types` are all
+read from it. Registering a new type without one raises at import time. A second
+backend for the same type needs none; `jp.unregister(viz_type)` undoes it.
+
+Registration happens when your module is imported. There is no entry point
+discovery, so the `jsonplot` command line does not see third-party types.
+
+`stacks`, `orients` and `annotates` default to false, so those options are
+rejected unless the capability claims them. Claim only what `draw` honours: the
+core cannot check that.
+
+Titles, grid, legend, facets, `domain` and `reference_lines` are the driver's
+job, identical for every type. A renderer that needs something for the whole
+figure, such as one color bar across facets, overrides `finish(fig, axes, ctx)`.
 If a renderer ever needed to filter or aggregate something, the abstraction
 would be in the wrong place.
+
+## Measures, ranges and layers
+
+**Heatmap.** The measure is `color`, not `y`: `Capability.measure` says so, and
+the aggregation checks, the empty-result check and the flat `agg` follow it. Both
+axes are categories (a number needs `bin`, or `type: "ordinal"`), at most 100
+each. Facets share one color scale. `sort` by `color` orders rows and columns by
+their largest (`-color`) or smallest cell.
+
+**`domain`** is `[min, max]` on a continuous `x` or `y`; values outside are
+cropped from view. It is rejected on a categorical axis, when inverted, when
+non-positive on a log axis, when nothing would be inside it, and when it cuts
+zero off a bar, area or histogram.
+
+**`style.reference_lines`** names a channel, not a screen axis, so a `y` line
+stands upright on a horizontal chart. The axis widens to show the line; a
+`domain` that excludes it is an error.
+
+**`layers`** are further measures over the base chart's `x`, after its filters,
+`time_unit`, `sort` and `limit`: the base decides which categories exist, and a
+layer value at any other `x` is not drawn. Base: `bar`, `line` or `area`.
+Matplotlib only; no `color`, `style`, `facet` or horizontal orientation. The
+left axis belongs to `encoding.y`; a right-hand layer sets that axis's `scale`
+and `domain`. Reference lines on `y` refer to the left axis. For a layered chart
+`build_frame` returns one long table with a `layer` column (0 is the base).
 
 ## Three dialects in, one shape out
 
@@ -83,8 +153,10 @@ saying "horizontal" — swaps its channels and sets `style.orientation`. That la
 one fires only when the contract declares the types or an aggregate; guessing
 from the data would belong in the binder, not in a dialect.
 
-What Vega-Lite has and this does not (`transform`, `layer`, `params`, `config`,
-a `data` source) is **not** dropped. It survives into validation, and `parse.py`
+A `scale` block's `type` and `domain` become the channel's `scale` and `domain`,
+`mark: "rect"` is a heatmap, and `scale.zero` is dropped where the chart already
+does what it asks. What Vega-Lite has and this does not (`transform`, `layer`,
+`params`, `config`, a `data` source) is **not** dropped. It survives into validation, and `parse.py`
 turns each into a hint naming the nearest thing that does exist. The only
 exception is `$schema`, which names a spec language this is not.
 
@@ -95,10 +167,10 @@ at all about this framework, and lets the dialect translate:
 
 | Prompt | Right chart | Valid contract |
 |---|---|---|
-| columns + a sentence naming the flat keys | 30 / 144 | 51 / 144 |
-| columns + "write me Vega-Lite" | 41 / 144 | 44 / 144 |
-| columns + the generated contract | 68 / 144 | 103 / 144 |
-| …plus one repair round | 77 / 144 | 125 / 144 |
+| columns + a sentence naming the flat keys | 28 / 144 | 51 / 144 |
+| columns + "write me Vega-Lite" | 39 / 144 | 43 / 144 |
+| columns + the generated contract | 79 / 144 | 98 / 144 |
+| …plus one repair round | 89 / 144 | 122 / 144 |
 
 So the dialect does **not** replace the briefing, and it was worth measuring
 rather than assuming. What is left failing in that column is not spelling — it
@@ -115,7 +187,12 @@ Fixed, and declared in `transform/pipeline.py`:
 
 `limit` runs after `sort`, so `sort: "-y"` + `limit: 10` gives the top 10 by
 value and `sort: "x"` + `limit: 10` gives the first ten in axis order. It trims
-categories, never loose rows: splitting a group would produce a wrong figure.
+`x` categories, never loose rows: splitting a group would produce a wrong
+figure. It does not thin `color` or `facet`; filters do that.
+
+A histogram is the exception to `derive`: its `bin` is applied when it is drawn,
+on the raw values, rather than by replacing them with midpoints. A null in a
+categorical `color`, `style` or `facet` becomes its own `(missing)` group.
 
 Filters are applied in `bind` rather than in `transform`, because the duplicate,
 cardinality and empty-result checks have to see the rows that will actually be
@@ -137,11 +214,11 @@ the full list.
 | `COLUMN_NOT_FOUND` | the column is not in the DataFrame |
 | `TYPE_MISMATCH` | the declared type does not fit the dtype, or the channel rejects it |
 | `AGGREGATE_REQUIRED` | repeated rows on the axis with no `aggregate` |
-| `AGGREGATE_INVALID` | an aggregation impossible for that dtype |
+| `AGGREGATE_INVALID` | an aggregation impossible for that dtype, chart type or channel |
 | `CARDINALITY_TOO_HIGH` | more categories than the channel can distinguish |
 | `MISSING_CHANNEL` | a channel the chart type requires is absent |
 | `CHANNEL_NOT_SUPPORTED` | that `viz_type` does not use that channel |
-| `EMPTY_RESULT` | the filters leave zero rows |
+| `EMPTY_RESULT` | the filters leave zero rows, or there are no values to draw |
 | `RENDERER_NOT_FOUND` | that backend does not draw that type |
 
 ## Color
@@ -229,12 +306,12 @@ qwen2.5:7b-instruct:
 
 | Prompt | Right chart | Valid contract |
 |---|---|---|
-| columns + a sentence naming the flat keys | 30 / 144 | 51 / 144 |
-| columns + the briefing | 68 / 144 | 103 / 144 |
-| ...plus one repair round | 77 / 144 | 125 / 144 |
+| columns + a sentence naming the flat keys | 28 / 144 | 51 / 144 |
+| columns + the briefing | 79 / 144 | 98 / 144 |
+| ...plus one repair round | 89 / 144 | 122 / 144 |
 
 The briefing moves both columns. The repair round moves them by very different
-amounts — twenty-two contracts that validate, nine that are right — and that gap is
+amounts — twenty-four contracts that validate, ten that are right — and that gap is
 the useful warning in the table: a loop that retries until the validator accepts
 is optimizing for the validator, so most of what it buys is a contract that
 draws the wrong chart convincingly. On a twelve-request version of this eval the
@@ -278,4 +355,4 @@ cannot describe a library that failed its own tests.
 ## Status
 
 Implemented: phases 01 through 07 of the plan. Outstanding: entry point
-registration for external packages.
+discovery of external packages (registration itself works on import).
