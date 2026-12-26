@@ -74,6 +74,7 @@ def render(bound: BoundSpec, pf: pd.DataFrame):
                 _decorate_right(right, bound)
             # once every facet is drawn, so shared limits have settled
             for ax in axes:
+                _limits(ax, bound)
                 _reference_lines(ax, bound)
             if right is not None:
                 layering.grid_behind(axes[0], right, style.grid)
@@ -131,13 +132,18 @@ def _facet_values(pf: pd.DataFrame) -> list:
     return list(pd.Index(pf["facet"].drop_duplicates()))
 
 
+def facet_columns(facet, n: int) -> int:
+    """Columns in the grid of facets, never more than there are facets."""
+    return min(facet.columns or 3, n)
+
+
 def _make_axes(style, facets, bound):
     if not facets:
         fig, ax = plt.subplots(figsize=style.figsize)
         return fig, [ax]
 
     facet_ch = bound.spec.encoding.facet
-    ncols = facet_ch.columns or min(3, len(facets))
+    ncols = facet_columns(facet_ch, len(facets))
     nrows = math.ceil(len(facets) / ncols)
     w, h = style.figsize
     # share_x and share_y are about channels; a rotated chart swaps the axes
@@ -187,13 +193,7 @@ def _decorate_axes(ax, bound: BoundSpec, single: bool, faceted: bool = False) ->
         if ch and ch.scale and ch.scale != "linear":
             setter(ch.scale)
 
-    for role in ("x", "y"):
-        ch = getattr(bound.spec.encoding, role)
-        if ch and ch.domain is not None:
-            _set_domain(ax, _physical(role, horizontal), ch.domain)
-
     _format_temporal(ax, bound, faceted)
-    _format_magnitude(ax, bound, horizontal)
 
     if single:
         x, y = _axis_labels(bound, horizontal)
@@ -204,6 +204,20 @@ def _decorate_axes(ax, bound: BoundSpec, single: bool, faceted: bool = False) ->
 def _physical(role: str, horizontal: bool) -> str:
     """The screen axis a channel is drawn along."""
     return {"x": "y", "y": "x"}[role] if horizontal else role
+
+
+def _limits(ax, bound: BoundSpec) -> None:
+    """The ranges the contract fixes, and number formats that suit the result.
+
+    Fixing one end of an axis turns its autoscaling off, so doing it any earlier
+    would hold a shared axis to the first facet's data.
+    """
+    horizontal = bound.style.orientation == "horizontal"
+    for role in ("x", "y"):
+        ch = getattr(bound.spec.encoding, role)
+        if ch and ch.domain is not None:
+            _set_domain(ax, _physical(role, horizontal), ch.domain)
+    _format_magnitude(ax, bound, horizontal)
 
 
 def _set_domain(ax, axis: str, domain) -> None:

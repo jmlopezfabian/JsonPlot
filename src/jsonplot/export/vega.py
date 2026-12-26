@@ -91,7 +91,7 @@ def to_vega_lite(spec: Any, df: pd.DataFrame, *, transparent: bool | None = None
         chart.update(width=width, height=height, **_assemble(bound, parts, right))
         return chart
 
-    columns = facet.columns or min(3, len(facets))
+    columns = driver.facet_columns(facet, len(facets))
     rows = -(-len(facets) // columns)
     share_x, share_y = facet.share_x, facet.share_y
     if style.orientation == "horizontal":  # a rotated chart swaps the axes

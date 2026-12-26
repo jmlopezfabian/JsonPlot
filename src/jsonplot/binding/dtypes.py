@@ -58,8 +58,24 @@ def valid_aggregates(s: pd.Series) -> tuple[str, ...]:
     return base
 
 
+def is_hashable(s: pd.Series) -> bool:
+    """False for a column of lists or objects, as nested JSON gives: its values
+    can be neither counted nor grouped."""
+    if not pdt.is_object_dtype(s):
+        return True
+    try:
+        s.nunique()
+    except TypeError:
+        return False
+    return True
+
+
 def describe_column(s: pd.Series, examples: int = 3) -> dict:
     """A compact column summary, sized to fit in a prompt."""
+    if not is_hashable(s):
+        return {"dtype": str(s.dtype), "inferred_type": "nested",
+                "n_null": int(s.isna().sum()),
+                "note": "lists or objects: cannot be charted"}
     out: dict = {
         "dtype": str(s.dtype),
         "inferred_type": infer_type(s),

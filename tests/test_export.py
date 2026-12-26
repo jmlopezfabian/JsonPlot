@@ -429,3 +429,25 @@ def test_cli(df, tmp_path, capsys):
     spec.write_text(json.dumps({**BAR, "x_axis": "nope"}))
     assert main(["vega-lite", str(spec), str(data)]) == 1
     assert Code.COLUMN_NOT_FOUND in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("smallest", [0.001, 1, 7, 1000])
+def test_the_smallest_bar_on_a_log_axis_has_a_height(smallest):
+    df = pd.DataFrame({"k": ["a", "b"], "v": [smallest, 20_000], "w": [smallest, 30_000]})
+    y = {"field": "v", "scale": "log"}
+    layers = [{"viz_type": "bar", "y": "w"}]
+    for extra in ({}, {"layers": layers}):
+        chart = to_vega_lite({"viz_type": "bar", "encoding": {"x": "k", "y": y}, **extra}, df)
+        text = json.dumps(chart)
+        rows = [r for r in _rows_with(chart, "_y0")]
+        assert rows and all(0 < r["_y0"] < r["y"] for r in rows), text
+
+
+def _rows_with(node, key):
+    if isinstance(node, dict):
+        if key in node:
+            yield node
+        node = list(node.values())
+    if isinstance(node, list):
+        for item in node:
+            yield from _rows_with(item, key)
