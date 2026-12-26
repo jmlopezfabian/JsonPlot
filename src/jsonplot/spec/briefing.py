@@ -15,7 +15,7 @@ fails when that set is non-empty.
 from __future__ import annotations
 
 import json
-from typing import Any, Literal, get_args, get_origin, get_type_hints
+from typing import Any, Literal, get_args, get_origin, get_type_hints, overload
 
 import pandas as pd
 
@@ -449,6 +449,14 @@ def sections(include: tuple[str, ...] | None = None) -> dict[str, str]:
 # --------------------------------------------------------------------------
 # The document
 # --------------------------------------------------------------------------
+
+
+@overload
+def contract(df: pd.DataFrame | None = None, *, format: Literal["markdown"] = "markdown",
+             include: tuple[str, ...] | None = None, examples: int = 3) -> str: ...
+@overload
+def contract(df: pd.DataFrame | None = None, *, format: Literal["json"],
+             include: tuple[str, ...] | None = None, examples: int = 3) -> dict: ...
 
 
 def contract(
