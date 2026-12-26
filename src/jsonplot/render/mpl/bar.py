@@ -26,7 +26,7 @@ class BarRenderer(Renderer):
         labels = sh.tick_labels(cats, ctx.channel("x"))
         if horizontal:
             ax.set_yticks(ticks, labels)
-            ax.invert_yaxis()  # first category on top
+            ax.yaxis.set_inverted(True)  # first category on top, in every facet
         else:
             ax.set_xticks(ticks, labels)
             sh.rotate_if_crowded(ax, labels)

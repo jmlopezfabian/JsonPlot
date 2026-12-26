@@ -34,13 +34,16 @@ def tick_labels(values, channel) -> list[str]:
     """Readable labels for the discrete axis."""
     if channel is not None and channel.type == "temporal":
         fmt = _TIME_FMT.get(channel.time_unit or "day", "%Y-%m-%d")
+        stamps = [pd.Timestamp(v) for v in values]
         out = []
-        for v in values:
-            ts = pd.Timestamp(v)
+        for ts in stamps:
             if "%q" in fmt:
                 out.append(ts.strftime("%Y") + f"-Q{ts.quarter}")
             else:
                 out.append(ts.strftime(fmt))
+        if len(set(out)) < len(set(stamps)):
+            # several times on one day: they are different categories
+            return [ts.isoformat(sep=" ") for ts in stamps]
         return out
     if channel is not None and channel.bin is not None:
         return [f"{v:.6g}" for v in values]  # midpoints, without the float noise
