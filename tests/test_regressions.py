@@ -257,3 +257,12 @@ def test_a_date_filter_works_on_a_column_with_a_time_zone():
 def test_the_tool_definition_names_the_themes_and_palettes():
     text = jp.tool_definition()["description"]
     assert "`dark`" in text and "`safe3`" in text
+
+
+def test_large_bins_are_told_apart_on_the_axis():
+    df = pd.DataFrame({"p": [1_234_001, 1_234_002, 1_234_003.5]})
+    fig = jp.plot({"viz_type": "bar", "encoding": {
+        "x": {"field": "p", "bin": {"step": 1}}, "y": {"aggregate": "count"}}}, df)
+    labels = [t.get_text() for t in fig.axes[0].get_xticklabels()]
+    assert len(set(labels)) == len(labels) > 1
+    assert not any("e" in label for label in labels)

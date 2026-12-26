@@ -46,8 +46,25 @@ def tick_labels(values, channel) -> list[str]:
             return [ts.isoformat(sep=" ") for ts in stamps]
         return out
     if channel is not None and channel.bin is not None:
-        return [f"{v:.6g}" for v in values]  # midpoints, without the float noise
+        return spaced_numbers(values)
     return [_short(v) for v in values]
+
+
+def spaced_numbers(values, sep: str = "") -> list[str]:
+    """Numbers along a scale, with the decimals their spacing calls for: enough
+    to tell neighbours apart, whatever their size, and no float noise."""
+    known = np.unique([float(v) for v in values if np.isfinite(v)])
+    gaps = np.diff(known)
+    if not len(gaps):
+        return [f"{v:.6g}" for v in values]
+    digits = 2 - int(np.floor(np.log10(gaps.min())))
+    if digits > 12:
+        return [f"{v:.6g}" for v in values]
+    out = []
+    for v in values:
+        text = f"{v:{sep}.{max(digits, 0)}f}"
+        out.append(text.rstrip("0").rstrip(".") if "." in text else text)
+    return out
 
 
 def _short(v) -> str:
