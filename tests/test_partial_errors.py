@@ -7,7 +7,7 @@ from gallery import CONTRACTS
 from sample_data import sales
 
 import jsonplot as jp
-from jsonplot.spec.parse import canonical_dict, parse_spec
+from jsonplot.spec.parse import canonical_dict, parse_spec, salvage
 
 
 @pytest.fixture(scope="module")
@@ -130,6 +130,54 @@ def test_the_right_parts_are_not_blamed(name, df):
     at[path[-1]] = meant
     assert found(fixed, df) == []
     assert len(found(spec, df)) == 1
+
+
+@pytest.mark.parametrize("spec, refused", [
+    ({"mark": "bar", "encoding": {"x": {"field": "revenue", "aggregate": "sum"},
+                                  "Y": {"field": "region", "type": "nominal"}}}, "encoding.Y"),
+    ({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue",
+      "style": {"agg": "sum"}}, "style.agg"),
+    ({"viz_type": "bar", "encoding": {"x": "region"},
+      "style": {"y": {"field": "revenue"}}}, "style.y"),
+    ({"viz_type": "line", "encoding": {"x": "date", "y": {"field": "revenue",
+                                                          "aggregate": "sum"}},
+      "data": {"limit": 5}, "output": {"sort": "-x"}}, "output.sort"),
+])
+def test_what_a_misplaced_key_leaves_missing_is_not_reported(spec, refused, df):
+    assert found(spec, df) == [("UNKNOWN_FIELD", refused)]
+
+
+def test_an_unknown_version_is_all_that_is_said(df):
+    chart = {"viz_type": "bar", "x_axis": "nope", "y_axis": "revenue", "version": "2.0",
+             "output": {"path": "x.png"}}
+    assert found(chart, df) == [("UNSUPPORTED_VERSION", "version")]
+    errors = jp.validate_dashboard({"items": [{"chart": chart}]}, df)
+    assert [e.code for e in errors] == ["UNSUPPORTED_VERSION"]
+
+
+def test_salvage_removes_every_refused_part_and_nothing_else():
+    good = {"field": "a", "op": "eq", "value": 1}
+    spec = salvage({"viz_type": "bar", "encoding": {"x": {"field": "a", "bin": {"maxbins": 1}},
+                                                    "y": {"field": "b", "aggregate": "total"}},
+                    "data": {"filters": [{"value": 1, "foo": 2}, good,
+                                         {"field": 3, "op": "is"}, {**good, "field": "c"}]},
+                    "style": {"figsize": [1, "x"], "theme": "dark"}})
+    assert [f.field for f in spec.data.filters] == ["a", "c"]
+    assert (spec.encoding.x.field, spec.encoding.y.field) == ("a", "b") or spec.encoding.y is None
+    assert spec.style.theme == "dark"
+    assert salvage({"encoding": {}}) is None
+
+
+def test_one_object_used_twice_is_two_mistakes(df):
+    bad = {"field": "units", "op": "over", "value": 1}
+    spec = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+            "data": {"filters": [bad, bad]}}
+    assert found(spec, df) == [("INVALID_VALUE", f"data.filters[{i}].op") for i in (0, 1)]
+
+
+def test_a_style_that_is_not_an_object_is_an_error(df):
+    assert found({"viz_type": "barh", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+                  "style": "dark"}, df)[0] == ("INVALID_VALUE", "style")
 
 
 def test_an_item_of_a_list_is_not_reported_under_another_number(df):

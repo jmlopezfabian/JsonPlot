@@ -34,13 +34,11 @@ _OF_A_CHANNEL = frozenset({Code.TYPE_MISMATCH, Code.AGGREGATE_INVALID})
 def further_errors(raw: Any, refused: list[SpecError],
                    df: pd.DataFrame | None) -> list[SpecError]:
     """The errors `refused` was hiding, without those it may have caused."""
-    if any(e.code in _FATAL for e in refused):
-        return []
-    canonical = canonical_dict(raw)
+    canonical = _canonical(raw, refused)
     if canonical is None:
         return []
     out = [] if df is None else _missing_columns(canonical, list(df.columns))
-    spec = raw if isinstance(raw, Spec) else salvage(canonical)
+    spec = readable(raw, refused)
     if spec is not None:
         without_data = check_without_data(spec)
         found = without_data if df is None else bind(spec, df)[1]
@@ -48,6 +46,18 @@ def further_errors(raw: Any, refused: list[SpecError],
                 if e.code != Code.COLUMN_NOT_FOUND and _stands(e, refused, without_data)]
     known = {(e.code, e.path) for e in refused}
     return [e for e in out if (e.code, e.path) not in known]
+
+
+def readable(raw: Any, refused: list[SpecError]) -> Spec | None:
+    """What can be read of a contract without its refused parts. Not to be drawn."""
+    if isinstance(raw, Spec):
+        return raw
+    canonical = _canonical(raw, refused)
+    return None if canonical is None else salvage(canonical)
+
+
+def _canonical(raw: Any, refused: list[SpecError]) -> dict | None:
+    return None if any(e.code in _FATAL for e in refused) else canonical_dict(raw)
 
 
 def _stands(error: SpecError, refused: list[SpecError],
@@ -72,17 +82,16 @@ def _stands(error: SpecError, refused: list[SpecError],
     for block in ("layers", "style.reference_lines"):
         if _within(path, block) and any(_within(p, block) for p in paths):
             return False
+    # a key nobody knows may be a misspelled channel, or an option written in the
+    # wrong block: only inside a channel is it clear what it is about
+    unknown = [p for e, p in zip(refused, paths) if e.code == Code.UNKNOWN_FIELD]
+    if any(not p.startswith("encoding.") or p.count(".") == 1 for p in unknown):
+        return False
     if all(_within(p, "style") or _within(p, "output") for p in paths):
         # nothing about the data was refused; only the palette bears on it
         return error.code != Code.CARDINALITY_TOO_HIGH or path != "encoding.color.field"
-
-    # a key nobody knows, at a level where it may be a misspelled channel or
-    # one of the flat dialect's shortcuts for any of them
-    unknown = [p for e, p in zip(refused, paths) if e.code == Code.UNKNOWN_FIELD]
-    if any("." not in p for p in unknown):
-        return False
     if error.code == Code.MISSING_CHANNEL:
-        return not any(p.count(".") == 1 and p.startswith("encoding.") for p in unknown)
+        return not unknown
     if error.code not in _OF_A_CHANNEL or any(_within(p, "data") for p in paths):
         return False
     if _within(path, "layers"):

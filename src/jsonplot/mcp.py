@@ -49,11 +49,12 @@ import pandas as pd
 
 from . import api
 from .binding.errors import SpecError, SpecErrorGroup, close_matches
+from .binding.partial import readable
 from .cli import _read_data
 from .render.driver import close, render
 from .spec import briefing
 from .spec.models import Spec
-from .spec.parse import canonical_dict, parse_spec, salvage
+from .spec.parse import parse_spec
 from .transform.pipeline import build_plot_frame
 
 __all__ = ["create_server", "main"]
@@ -301,9 +302,7 @@ def _validate(contract: Any, df: pd.DataFrame) -> list[SpecError]:
     spec, errors = _parse(contract)
     if spec is None:
         # what can still be read of it is checked too
-        canonical = canonical_dict(contract)
-        rest = salvage(canonical) if canonical is not None else None
-        return api.validate(contract, df) + _output_path(rest)
+        return api.validate(contract, df) + _output_path(readable(contract, errors))
     return errors + api.validate(spec, df)
 
 

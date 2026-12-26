@@ -14,8 +14,8 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from ..binding.errors import Code, SpecError, close_matches
+from ..binding.partial import readable
 from ..spec.models import Filter
-from ..spec.parse import canonical_dict, salvage
 from .models import ITEM_KINDS, MAX_COLUMNS, Control, Dashboard, Item, Kpi, Table
 
 
@@ -155,7 +155,7 @@ def chart_errors(raw: dict, df) -> list[tuple[int, SpecError]]:
             continue
         prefix = f"items[{i}].chart"
         found = validate(chart, df)
-        parsed = salvage(canonical_dict(chart))
+        parsed = readable(chart, found)
         if parsed is not None:
             known = {e.path for e in found}
             found = found + [e for e in _refused_output(parsed) if e.path not in known]
