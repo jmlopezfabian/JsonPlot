@@ -17,10 +17,13 @@ from .parse import chart_errors, load, parse_dashboard, shape_errors
 
 
 def validate_dashboard(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
-    """Every error in the contract at once, without drawing anything.
+    """The errors in the contract, without drawing anything.
 
-    Without `df` only the shape is checked. With it, columns, control defaults,
-    KPIs, tables and every chart contract are checked against the data.
+    One broken tile does not hide the mistakes in the others. Within a
+    chart, the shape is checked first and the rest once the shape is right.
+    Without `df` only the shape and some chart options are checked. With it,
+    columns, control defaults, KPIs, tables and every chart contract are
+    checked against the data.
     """
     raw, errors = load(spec)
     if raw is None:

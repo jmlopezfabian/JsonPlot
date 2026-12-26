@@ -58,7 +58,10 @@ TITLES = {
     "09_histogram": "Histogram",
     "10_box": "Box plot",
     "11_facets": "Facets",
-    "12_seaborn": "Seaborn backend",
+    "12_seaborn": "Violin, on seaborn",
+    "13_heatmap": "Heatmap",
+    "14_reference_line": "Reference line",
+    "15_layers": "Layers, with a second axis",
 }
 
 
@@ -75,7 +78,7 @@ def gallery() -> None:
             fh.write(buffer.getvalue())
 
         lines += [
-            f"## {TITLES.get(name, name)}",
+            f"## {TITLES[name]}",
             "",
             f"![{name}]({image})",
             "",
@@ -91,7 +94,7 @@ def gallery() -> None:
 # The CLI page: argparse's own help, so a new flag documents itself
 # --------------------------------------------------------------------------
 
-COMMANDS = ["render", "validate", "describe", "contract", "schema", "types"]
+COMMANDS = ["render", "vega-lite", "validate", "describe", "contract", "schema", "types"]
 
 
 def help_text(*argv: str) -> str:
@@ -111,6 +114,7 @@ def cli() -> None:
         "",
         "```bash",
         "jsonplot render contract.json data.csv -o chart.png",
+        "jsonplot vega-lite contract.json data.csv  # the chart as an interactive Vega-Lite spec",
         "jsonplot validate contract.json data.csv   # exits 1, writes the errors as JSON",
         "jsonplot describe data.csv                 # the column block for a prompt",
         "jsonplot contract data.csv                 # the whole contract, for a prompt",
@@ -198,8 +202,10 @@ def errors() -> None:
         }], indent=2),
         "```",
         "",
-        "`validate` returns **every** error rather than the first: a model repairs",
-        "better when it can see them all in one turn. `plot` raises",
+        "`validate` returns a list rather than the first error: a model repairs",
+        "better when it can see them together. The contract's shape is checked first;",
+        "columns, types and options are checked once the shape is right, so a second",
+        "round can bring new errors. `plot` raises",
         "`SpecErrorGroup`, which carries the same list and serializes with",
         "`.to_json()`.",
         "",

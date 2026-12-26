@@ -22,6 +22,8 @@ import jsonplot.streamlit as jps
 jps.st_plot(spec, df, interactive=True)
 ```
 
+![A line chart with a tooltip giving the date, revenue and region under the pointer](images/tooltip.png)
+
 ## The same numbers as the image
 
 Filters, `time_unit`, aggregation, `sort` and `limit` run where they always do,

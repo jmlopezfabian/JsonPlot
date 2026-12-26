@@ -55,9 +55,11 @@ def plot(spec: Any, df: pd.DataFrame, output: str | None = None) -> Any:
 def validate(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
     """Check the contract without drawing anything.
 
-    Without `df` it only checks the shape; with `df` it also checks against the
-    data. Returns the full list of errors rather than the first one: an agent
-    repairs better when it sees them all.
+    Returns a list of errors rather than the first one: an agent repairs better
+    when it sees them together. The shape is checked first, and the options,
+    columns and types once the shape is right. Without `df` only the shape and
+    some of the options are checked, so an empty list does not yet mean the
+    chart can be drawn.
     """
     parsed, errors = parse_spec(spec)
     if errors or parsed is None:

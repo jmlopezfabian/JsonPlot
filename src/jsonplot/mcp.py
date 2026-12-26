@@ -496,8 +496,9 @@ def create_server(
         {"viz_type": "bar", "encoding": {"x": "region", "y": {"field":
         "revenue", "aggregate": "sum"}}}. `path` is a data file as in
         `describe_data`. If the contract cannot be drawn, the result is an
-        error listing every problem with `code`, `path`, `hint` and
-        `did_you_mean`: fix the contract and call again. Nothing is written to
+        error listing the problems with `code`, `path`, `hint` and
+        `did_you_mean`: fix the contract and call again. Columns are checked
+        once the shape is right, so a second call can bring new ones. Nothing is written to
         disk, so leave `output.path` out. Very large `figsize` or `dpi` values
         are scaled down.
         """

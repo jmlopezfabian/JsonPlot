@@ -15,6 +15,8 @@ pip install 'jsonplot[streamlit]'
 uv run streamlit run examples/dashboard_app.py     # reads examples/dashboard.json
 ```
 
+![The example dashboard: four filters, three KPIs, a line chart and a bar chart](images/dashboard.png)
+
 ## The contract
 
 ```json
@@ -90,8 +92,8 @@ the start of a formula.
 
 ## Errors
 
-As everywhere else, an option is honoured or rejected, and every error comes back
-at once with `code`, `path`, `hint` and `did_you_mean`:
+As everywhere else, an option is honoured or rejected, and errors come back
+together, each with `code`, `path`, `hint` and `did_you_mean`:
 
 ```text
 COLUMN_NOT_FOUND  items[0].kpi.field                 did you mean 'revenue'?
@@ -131,7 +133,7 @@ from jsonplot.dashboard import (
     dashboard_schema, parse_dashboard, validate_dashboard,
 )
 
-validate_dashboard(spec, df)          # list[SpecError]; without df, shape only
+validate_dashboard(spec, df)          # list[SpecError]; without df, no data checks
 dashboard, errors = parse_dashboard(spec)
 frames = apply_controls(spec, df, {"region": ["North"]})   # one per item, None for text
 compute_kpi(dashboard.items[0].kpi, frames[0])

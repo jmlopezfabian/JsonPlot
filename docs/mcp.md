@@ -66,7 +66,7 @@ your home directory included.
 | `list_data(directory?)` | the data files under the roots, with sizes |
 | `describe_data(path)` | rows, columns, types, ranges and example values |
 | `get_contract(path?)` | the contract reference, plus that file's columns |
-| `validate_chart(contract, path)` | every problem with a contract, without drawing |
+| `validate_chart(contract, path)` | the problems with a contract, without drawing |
 | `render_chart(contract, path)` | the chart as a PNG image, or the errors |
 
 All of them are annotated read-only. A contract that cannot be drawn comes back
@@ -81,6 +81,11 @@ as data the model can act on:
   "did_you_mean": ["region"]
 }]}
 ```
+
+For a file like the one behind the other pages, `render_chart` answers a heatmap
+contract with this:
+
+![Heatmap of revenue by region and quarter, each cell labelled](images/heatmap.png)
 
 Relative paths are looked up in each root in turn. ISO 8601 date columns in text
 files are read as temporal.
