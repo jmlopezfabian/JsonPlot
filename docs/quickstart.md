@@ -14,6 +14,12 @@
     pip install "jsonplot[seaborn,streamlit]"
     ```
 
+=== "before 0.2.0 is on PyPI"
+
+    ```bash
+    pip install "jsonplot[seaborn,streamlit] @ git+https://github.com/jmlopezfabian/JsonPlot"
+    ```
+
 `seaborn` and `streamlit` are optional: without them the library still draws
 `bar`, `line`, `area`, `scatter`, `hist` and `box` on matplotlib.
 
