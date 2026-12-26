@@ -473,4 +473,86 @@ def test_interactive_charts_render_and_follow_the_controls():
     script = _script(spec, times=2).replace("errors='show')", "errors='show', interactive=True)")
     at = AppTest.from_string(script, default_timeout=60).run()
     assert not at.exception and not at.error
-    assert len(at.get("vega_lite_chart")) == 4
+    # the second name is the one older versions of AppTest use
+    charts = at.get("vega_lite_chart") or at.get("arrow_vega_lite_chart")
+    assert len(charts) == 4
+
+
+# --------------------------------------------------------------------------
+# second review round
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("columns, width", [(2, "3"), ("2", 3), (2, 3.0)])
+def test_a_size_that_is_not_an_integer_is_refused(df, columns, width):
+    spec = {"columns": columns, "items": [{"text": "a", "width": width}]}
+    assert validate_dashboard(spec, df)
+
+
+@pytest.mark.parametrize("control", [{"field": "date", "type": "date_range"},
+                                     {"field": "units", "type": "number_range"}])
+def test_a_range_nobody_narrowed_follows_the_data(control):
+    spec = board({"kpi": {"agg": "count"}}, controls=[control])
+    part = ("if not st.session_state.get('grown'):\n"
+            "    df = df[(df.units < 20) & (df.date < '2024-03-01')]")
+    at = run(spec, extra=part)
+    assert int(values(at)[0]) < 300
+    at.session_state["grown"] = True
+    at.run()
+    assert not at.exception and values(at) == ["300"]
+
+
+def test_a_range_the_viewer_narrowed_is_kept_when_the_data_grows():
+    spec = board({"kpi": {"agg": "count"}},
+                 controls=[{"field": "units", "type": "number_range"}])
+    at = run(spec, extra="if not st.session_state.get('grown'):\n"
+                         "    df = df[df.units < 20]")
+    at.slider[0].set_range(5, 10).run()
+    at.session_state["grown"] = True
+    at.run()
+    assert at.slider[0].value == (5, 10)
+
+
+def test_dates_the_viewer_narrowed_are_kept_when_the_data_grows():
+    spec = board({"kpi": {"agg": "count"}},
+                 controls=[{"field": "date", "type": "date_range"}])
+    at = run(spec, extra="if not st.session_state.get('grown'):\n"
+                         "    df = df[df.date < '2024-03-01']")
+    picked = (dt.date(2024, 1, 10), dt.date(2024, 1, 20))
+    at.date_input[0].set_value(picked).run()
+    shown = values(at)
+    at.session_state["grown"] = True
+    at.run()
+    assert at.date_input[0].value == picked and values(at) == shown
+
+
+def test_the_extremes_of_an_ordered_categorical_follow_its_order():
+    sizes = pd.Categorical(["med", "high", "low"], ["low", "med", "high"], ordered=True)
+    frame = pd.DataFrame({"size": sizes})
+    assert compute_kpi(Kpi(field="size", agg="min"), frame) == "low"
+    assert compute_kpi(Kpi(field="size", agg="max"), frame) == "high"
+
+
+def test_a_table_sorts_when_the_index_shares_the_columns_name():
+    frame = pd.DataFrame({"d": [1, 3, 2]}).set_index("d", drop=False)
+    assert list(compute_table(Table(sort="-d"), frame)["d"]) == [3, 2, 1]
+
+
+@pytest.mark.parametrize("kpi", [{"agg": "Count"}, {"field": "region", "agg": "cnt"}])
+def test_a_mistyped_aggregate_is_one_error(df, kpi):
+    assert len(validate_dashboard(board({"kpi": kpi}), df)) == 1
+
+
+@pytest.mark.parametrize("text, shown", [
+    ("# of orders", "\\# of orders"), ("- a", "\\- a"), ("+ a", "\\+ a"),
+    ("1. a", "1\\. a"), ("---", "\\---"), ("-5 to 3.5", "-5 to 3.5"), ("a # b", "a # b")])
+def test_text_is_not_read_as_a_block(text, shown):
+    from jsonplot.dashboard.streamlit import escape
+
+    assert escape(text) == shown
+
+
+@pytest.mark.parametrize("value, decimals, text", [
+    (999_600, 0, "1M"), (999_960, 3, "999.960k"), (999_960, 1, "1.0M"), (1500, None, "1.5k")])
+def test_a_compact_number_picks_its_unit_after_rounding(value, decimals, text):
+    assert format_value(Kpi(agg="count", format="compact", decimals=decimals), value) == text
