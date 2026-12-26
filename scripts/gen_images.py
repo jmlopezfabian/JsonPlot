@@ -11,6 +11,7 @@ form also photographs the two example apps, in the Chrome already installed.
 from __future__ import annotations
 
 import io
+import socket
 import subprocess
 import sys
 import time
@@ -109,7 +110,7 @@ def screenshots() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
         page = browser.new_page(viewport=CHROME_SIZE, device_scale_factor=1.5)
-        with app("dashboard_app.py", 8611) as url:
+        with app("dashboard_app.py") as url:
             open_app(page, url, "[data-testid=stVegaLiteChart] canvas, "
                                 "[data-testid=stVegaLiteChart] svg")
             shot(page, "dashboard", {"x": 0, "y": 36, "width": 1280, "height": 790})
@@ -120,7 +121,7 @@ def screenshots() -> None:
             shot(page, "tooltip", {"x": box["x"] - margin, "y": box["y"] - margin,
                                    "width": box["width"] + 2 * margin,
                                    "height": box["height"] + 2 * margin})
-        with app("streamlit_app.py", 8612) as url:
+        with app("streamlit_app.py") as url:
             open_app(page, url, "[data-testid=stImage] img")
             shot(page, "editor", {"x": 0, "y": 36, "width": 1280, "height": 700})
             page.locator("[data-testid=stSelectbox] input").first.click()
@@ -134,7 +135,10 @@ def screenshots() -> None:
 class app:
     """One example, served for as long as the block runs."""
 
-    def __init__(self, script: str, port: int):
+    def __init__(self, script: str):
+        with socket.socket() as probe:  # a free port: a server left running must not answer
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
         self.command = [sys.executable, "-m", "streamlit", "run",
                         str(ROOT / "examples" / script), "--server.port", str(port),
                         "--server.headless", "true", "--theme.base", "light",
@@ -146,6 +150,8 @@ class app:
         self.process = subprocess.Popen(self.command, stdout=subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL)
         for _ in range(60):
+            if self.process.poll() is not None:
+                raise RuntimeError(f"streamlit exited with code {self.process.returncode}")
             try:
                 urllib.request.urlopen(f"{self.url}/_stcore/health", timeout=1)
                 return self.url

@@ -1,6 +1,7 @@
 # Python API
 
-Everything below is importable from the package root: `import jsonplot as jp`.
+The functions for drawing, checking and describing are on the package root:
+`import jsonplot as jp`. The rest is imported from the module each section names.
 
 ## Drawing and checking
 
@@ -39,6 +40,8 @@ Everything below is importable from the package root: `import jsonplot as jp`.
 
 ## Streamlit
 
+`import jsonplot.streamlit as jps`; `jps.st_dashboard` draws a whole page.
+
 ::: jsonplot.streamlit
     options:
       members: [st_plot, png, active_theme, show_errors]
@@ -50,6 +53,9 @@ Everything below is importable from the package root: `import jsonplot as jp`.
       members: [to_vega_lite]
 
 ## Dashboards
+
+`validate_dashboard` and `dashboard_contract` are also on the package root.
+`st_dashboard` is in `jsonplot.streamlit`, the rest in `jsonplot.dashboard`.
 
 ::: jsonplot.dashboard.streamlit
     options:

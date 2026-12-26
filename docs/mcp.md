@@ -66,7 +66,7 @@ your home directory included.
 | `list_data(directory?)` | the data files under the roots, with sizes |
 | `describe_data(path)` | rows, columns, types, ranges and example values |
 | `get_contract(path?)` | the contract reference, plus that file's columns |
-| `validate_chart(contract, path)` | every problem with a contract, without drawing |
+| `validate_chart(contract, path)` | the problems with a contract, without drawing |
 | `render_chart(contract, path)` | the chart as a PNG image, or the errors |
 
 All of them are annotated read-only. A contract that cannot be drawn comes back

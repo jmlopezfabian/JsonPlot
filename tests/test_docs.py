@@ -72,7 +72,7 @@ def test_the_contract_page_is_the_generated_snapshot():
 
 
 IMAGES = "https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/"
-PAGES = [ROOT / "README.md", *sorted(DOCS.glob("*.md"))]
+PAGES = [ROOT / "README.md", *sorted(DOCS.rglob("*.md"))]
 
 
 def test_every_embedded_image_is_committed():
@@ -82,7 +82,9 @@ def test_every_embedded_image_is_committed():
         for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
             if page.name == "README.md":
                 assert target.startswith(IMAGES), target
-            path = DOCS / target.removeprefix(IMAGES)
+                path = DOCS / target.removeprefix(IMAGES)
+            else:
+                path = (page.parent / target).resolve()
             assert path.exists(), f"{page.name} embeds {target}"
             used.add(path)
     assert used == set((DOCS / "images").glob("*.png")), "an image nothing embeds"

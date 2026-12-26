@@ -92,8 +92,8 @@ the start of a formula.
 
 ## Errors
 
-As everywhere else, an option is honoured or rejected, and every error comes back
-at once with `code`, `path`, `hint` and `did_you_mean`:
+As everywhere else, an option is honoured or rejected, and errors come back
+together, each with `code`, `path`, `hint` and `did_you_mean`:
 
 ```text
 COLUMN_NOT_FOUND  items[0].kpi.field                 did you mean 'revenue'?

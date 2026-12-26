@@ -42,7 +42,7 @@ the only thing that touches matplotlib.
 
     ---
 
-    `jp.validate(spec, df)` returns every problem as a structured object with a
+    `jp.validate(spec, df)` returns each problem as a structured object with a
     `code`, a `path`, a `hint` and a `did_you_mean`. Nothing is drawn, nothing
     is executed.
 

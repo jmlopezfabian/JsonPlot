@@ -241,7 +241,7 @@ page = {
         {"chart": {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum"}},
     ],
 }
-jp.validate_dashboard(page, df)       # every error at once, nested charts included
+jp.validate_dashboard(page, df)       # a list of errors, nested charts included
 jps.st_dashboard(page, df, interactive=True)
 ```
 
