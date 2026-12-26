@@ -20,6 +20,7 @@ downstream works on a single shape.
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from .capabilities import CAPABILITIES
@@ -360,7 +361,8 @@ def normalize(raw: Any) -> dict:
     """
     if not isinstance(raw, dict):
         return raw
-    raw = _from_vega_lite(raw)
+    # the caller keeps their contract as they wrote it
+    raw = _from_vega_lite(copy.deepcopy(raw))
     out: dict = {}
 
     for key, value in raw.items():
