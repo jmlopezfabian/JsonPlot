@@ -55,6 +55,7 @@ nav:
       - Gallery: gallery.md
       - From the terminal: cli.md
       - In Streamlit: streamlit.md
+      - Interactive charts: interactive.md
   - For agents:
       - Driving it from an agent: agents.md
       - The contract: CONTRACT.md

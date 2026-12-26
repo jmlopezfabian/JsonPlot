@@ -2,6 +2,7 @@
 
     jsonplot render contract.json data.csv -o chart.png
     jsonplot validate contract.json data.csv
+    jsonplot vega-lite contract.json data.csv -o chart.json
     jsonplot describe data.csv
     jsonplot contract data.csv -o docs/CONTRACT.md
     jsonplot schema
@@ -18,6 +19,7 @@ import pandas as pd
 
 from . import agent, api
 from .binding.errors import SpecErrorGroup
+from .export import to_vega_lite
 from .spec import briefing
 from .spec.schema import json_schema
 
@@ -103,6 +105,21 @@ def _contract(args) -> int:
     return 0
 
 
+def _vega_lite(spec: dict, df: pd.DataFrame, out: str | None) -> int:
+    try:
+        chart = to_vega_lite(spec, df)
+    except SpecErrorGroup as exc:
+        print(exc.to_json(indent=2), file=sys.stderr)
+        return 1
+    text = json.dumps(chart, ensure_ascii=False, allow_nan=False)
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+        print(f"wrote {out}")
+    else:
+        print(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jsonplot", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -115,6 +132,13 @@ def main(argv: list[str] | None = None) -> int:
     p_render.add_argument("--dpi", type=int, help="overrides output.dpi")
     p_render.add_argument("--no-parse-dates", action="store_true",
                           help="leave text columns as text")
+
+    p_vega = sub.add_parser("vega-lite", help="the chart as a Vega-Lite spec")
+    p_vega.add_argument("spec")
+    p_vega.add_argument("data")
+    p_vega.add_argument("-o", "--out", help="write here instead of stdout")
+    p_vega.add_argument("--no-parse-dates", action="store_true",
+                        help="leave text columns as text")
 
     p_val = sub.add_parser("validate", help="validate without drawing")
     p_val.add_argument("spec")
@@ -162,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     df = _read_data(args.data, not args.no_parse_dates)
+    if args.cmd == "vega-lite":
+        return _vega_lite(spec, df, args.out)
     try:
         output = api.resolve(spec, df).spec.output
         # a figure whatever the contract's format says: the file is --out
