@@ -112,6 +112,15 @@ def test_the_contracts_in_the_guides_are_valid():
     assert checked >= 9
 
 
+def _meaning(spec, df):
+    """The canonical contract, without the types the flat dialect leaves to inference."""
+    canonical = jp.inspect(spec, df)["canonical"]
+    for channel in canonical["encoding"].values():
+        if isinstance(channel, dict):
+            channel.pop("type", None)
+    return canonical
+
+
 def test_each_image_is_drawn_from_the_contract_above_it():
     drawn = runpy.run_path(str(ROOT / "scripts" / "gen_images.py"))["SINGLE"]
     df = sales(500)
@@ -132,10 +141,7 @@ def test_each_image_is_drawn_from_the_contract_above_it():
                 above = []
             elif image:
                 for spec in above if image in drawn else ():
-                    ours, theirs = jp.inspect(spec, df), jp.inspect(drawn[image], df)
-                    assert ours["canonical"].get("title") == theirs["canonical"].get("title")
-                    assert ours["canonical"]["viz_type"] == theirs["canonical"]["viz_type"]
-                    assert jp.build_frame(spec, df).equals(jp.build_frame(drawn[image], df)), (
+                    assert _meaning(spec, df) == _meaning(drawn[image], df), (
                         f"{page.name}: {image}.png is not what the contract above it draws")
                     compared.add((page.name, image))
                 above = []

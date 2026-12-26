@@ -66,8 +66,8 @@ class SpecError:
 class SpecErrorGroup(Exception):
     """Raised when `plot()` gets a contract it cannot execute.
 
-    Collects every error instead of stopping at the first: an agent repairs
-    better with the full list.
+    Collects the errors instead of stopping at the first: an agent repairs
+    better with the list. Errors of shape come before errors against the data.
     """
 
     def __init__(self, errors: list[SpecError]):
