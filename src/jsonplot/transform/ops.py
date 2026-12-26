@@ -56,7 +56,9 @@ def _coerce(s: pd.Series, v):
         stamp = pd.Timestamp(v)
         zone = s.dt.tz
         if zone is not None:  # a date with no zone is a date where the data is
-            return stamp.tz_localize(zone) if stamp.tzinfo is None else stamp
+            # midnight may not exist, or happen twice, the day clocks change
+            return (stamp.tz_localize(zone, ambiguous=True, nonexistent="shift_forward")
+                    if stamp.tzinfo is None else stamp)
         return stamp if stamp.tzinfo is None else stamp.tz_convert("UTC").tz_localize(None)
     return v
 

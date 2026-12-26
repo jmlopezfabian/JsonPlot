@@ -172,7 +172,8 @@ def _from_vega_lite(raw: dict) -> dict:
         out["encoding"] = _vl_encoding(encoding, hoisted)
         if _vl_horizontal(out) and "sort" in hoisted:
             hoisted["sort"] = _swap_sort(hoisted["sort"])
-        out = {**hoisted, **out}
+        # last, so that a sort the contract states itself is read first and wins
+        out.update({k: v for k, v in hoisted.items() if k not in out})
         _vl_zero(out)
     return out
 

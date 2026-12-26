@@ -271,3 +271,36 @@ def test_large_bins_are_told_apart_on_the_axis():
 def test_one_long_cell_does_not_fill_the_prompt():
     df = pd.DataFrame({"note": ["x" * 50_000], "v": [1]})
     assert len(jp.contract(df)) < len(jp.contract()) + 1000
+
+
+# --------------------------------------------------------------------------
+# third review round
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("own", [{"sort_by": "x"}, {"sort": "x"},
+                                 {"data": {"sort": {"by": "x"}}}])
+def test_the_contracts_own_sort_wins_over_a_channels(own):
+    df = pd.DataFrame({"k": list("bca"), "v": [2, 3, 1]})
+    for channel in ("-y", "descending", {"encoding": "y", "order": "descending"}):
+        spec = {"mark": "bar", **own, "encoding": {
+            "x": {"field": "k", "type": "nominal", "sort": channel},
+            "y": {"field": "v", "type": "quantitative"}}}
+        assert list(jp.build_frame(spec, df)["x"]) == ["a", "b", "c"]
+
+
+def test_a_date_filter_on_a_day_without_a_midnight():
+    days = pd.date_range("2024-09-07 12:00", periods=3, tz="America/Santiago")
+    df = pd.DataFrame({"d": days, "v": range(3)})
+    spec = {"viz_type": "line", "x_axis": "d", "y_axis": "v",
+            "filters": [{"field": "d", "op": "gte", "value": "2024-09-08"}]}
+    assert jp.validate(spec, df) == []
+    assert len(jp.build_frame(spec, df)) == 2
+
+
+def test_a_period_matches_a_date_inside_it():
+    df = pd.DataFrame({"p": pd.period_range("2024-01", periods=4, freq="M"), "v": range(4)})
+    spec = {"viz_type": "line", "x_axis": "p", "y_axis": "v",
+            "filters": [{"field": "p", "op": "gte", "value": "2024-02-15"}]}
+    assert jp.validate(spec, df) == []
+    assert len(jp.build_frame(spec, df)) == 3
