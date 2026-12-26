@@ -60,6 +60,15 @@ Read it: [The contract](CONTRACT.md).
     When the contract already sits in a system prompt, this is all a turn needs
     to add.
 
+=== "A whole dashboard"
+
+    ```python
+    jp.dashboard_contract(df)
+    ```
+
+    The same document for a page of filters, KPIs, charts and tables, checked
+    with `jp.validate_dashboard`. See [Dashboards](dashboard.md).
+
 !!! info "Why this is generated and not written"
 
     A prompt describing the framework by hand is stale by the second commit, and
@@ -94,6 +103,12 @@ result.history   # the errors from each attempt
 
 `fix(spec, errors)` receives the contract that failed and the errors already
 serialized to dicts, ready to drop into a prompt, and returns the next contract.
+
+## Without writing the loop
+
+An agent that speaks MCP — Claude Code, Claude Desktop, an editor — needs no
+glue at all: `jsonplot-mcp` serves the contract, the validator and the renderer
+as tools over the files in a folder you choose. See [MCP server](mcp.md).
 
 ## With Pydantic AI
 

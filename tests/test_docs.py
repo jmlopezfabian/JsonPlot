@@ -5,9 +5,15 @@ catches is the cheap half: a page renamed or removed while `mkdocs.yml` still
 points at it, and a generated page whose script no longer produces it.
 """
 
+import json
+import re
 from pathlib import Path
 
 import pytest
+from gallery import CONTRACTS
+from sample_data import sales
+
+import jsonplot as jp
 
 yaml = pytest.importorskip("yaml")
 
@@ -33,7 +39,11 @@ def nav_targets(nav) -> list[str]:
 
 @pytest.fixture(scope="module")
 def config():
-    return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    class Loader(yaml.SafeLoader):
+        """mkdocs names the functions that draw icons with a Python tag."""
+
+    Loader.add_multi_constructor("tag:yaml.org,2002:python/name:", lambda *_: None)
+    return yaml.load(CONFIG.read_text(encoding="utf-8"), Loader=Loader)
 
 
 def test_every_page_in_the_nav_exists(config):
@@ -59,3 +69,45 @@ def test_the_contract_page_is_the_generated_snapshot():
     """The site serves docs/CONTRACT.md, which `--check` keeps current."""
     assert (DOCS / "CONTRACT.md").read_text(encoding="utf-8").startswith(
         "# The visualization contract")
+
+
+IMAGES = "https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/"
+PAGES = [ROOT / "README.md", *sorted(DOCS.glob("*.md"))]
+
+
+def test_every_embedded_image_is_committed():
+    """The README is read on PyPI too, where only absolute links work."""
+    used = set()
+    for page in PAGES:
+        for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
+            if page.name == "README.md":
+                assert target.startswith(IMAGES), target
+            path = DOCS / target.removeprefix(IMAGES)
+            assert path.exists(), f"{page.name} embeds {target}"
+            used.add(path)
+    assert used == set((DOCS / "images").glob("*.png")), "an image nothing embeds"
+
+
+def test_the_contracts_in_the_guides_are_valid():
+    df = sales(500)
+    checked = 0
+    for page in PAGES:
+        if page.name == "CONTRACT.md":  # its example is a template
+            continue
+        for block in re.findall(r"```json\n(.*?)```", page.read_text(encoding="utf-8"), re.S):
+            spec = json.loads(block)
+            if not isinstance(spec, dict):
+                continue
+            if "items" in spec:
+                assert jp.validate_dashboard(spec, df) == [], page.name
+            elif {"viz_type", "mark"} & set(spec):
+                assert jp.validate(spec, df) == [], page.name
+            else:
+                continue
+            checked += 1
+    assert checked >= 9
+
+
+def test_every_gallery_chart_has_a_title():
+    source = (ROOT / "scripts" / "gen_docs.py").read_text(encoding="utf-8")
+    assert [name for name in CONTRACTS if f'"{name}":' not in source] == []

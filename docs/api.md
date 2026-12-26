@@ -42,3 +42,39 @@ Everything below is importable from the package root: `import jsonplot as jp`.
 ::: jsonplot.streamlit
     options:
       members: [st_plot, png, active_theme, show_errors]
+
+## Interactive charts
+
+::: jsonplot.export
+    options:
+      members: [to_vega_lite]
+
+## Dashboards
+
+::: jsonplot.dashboard.streamlit
+    options:
+      members: [st_dashboard]
+
+::: jsonplot.dashboard
+    options:
+      members: [validate_dashboard, parse_dashboard, apply_controls, compute_kpi, compute_table, dashboard_contract, dashboard_schema]
+
+## New chart types
+
+::: jsonplot.render.registry
+    options:
+      members: [register, unregister]
+
+::: jsonplot.spec.capabilities
+    options:
+      members: [Capability]
+
+::: jsonplot.render.base
+    options:
+      members: [Renderer, RenderContext]
+
+## MCP server
+
+::: jsonplot.mcp
+    options:
+      members: [create_server, main]

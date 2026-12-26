@@ -15,6 +15,8 @@ pip install 'jsonplot[streamlit]'
 uv run streamlit run examples/dashboard_app.py     # reads examples/dashboard.json
 ```
 
+![The example dashboard: four filters, three KPIs, a line chart and a bar chart](images/dashboard.png)
+
 ## The contract
 
 ```json

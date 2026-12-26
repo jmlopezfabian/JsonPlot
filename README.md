@@ -2,7 +2,7 @@
 
 A JSON contract and a `DataFrame` go in; a matplotlib figure comes out.
 
-**[Documentation →](https://jmlopezfabian.github.io/JsonPlot/)** · [gallery](https://jmlopezfabian.github.io/JsonPlot/gallery/) · [the contract](https://jmlopezfabian.github.io/JsonPlot/CONTRACT/) · [agents](https://jmlopezfabian.github.io/JsonPlot/agents/) · [what pays the rent](https://jmlopezfabian.github.io/JsonPlot/blog/paying-the-rent/)
+**[Documentation →](https://jmlopezfabian.github.io/JsonPlot/)** · [gallery](https://jmlopezfabian.github.io/JsonPlot/gallery/) · [dashboards](https://jmlopezfabian.github.io/JsonPlot/dashboard/) · [the contract](https://jmlopezfabian.github.io/JsonPlot/CONTRACT/) · [agents](https://jmlopezfabian.github.io/JsonPlot/agents/) · [what pays the rent](https://jmlopezfabian.github.io/JsonPlot/blog/paying-the-rent/)
 
 ```python
 import jsonplot as jp
@@ -16,6 +16,12 @@ spec = {
 }
 fig = jp.plot(spec, df)
 ```
+
+![Bar chart of revenue by region, drawn from the contract above](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/hero.png)
+
+The same kind of contract also draws [interactive charts](#interactive-charts)
+and [whole dashboards](#dashboards), and an [MCP server](#mcp-server) lets an
+agent use it on your files.
 
 Built for contracts written by an agent: a spec can be validated before anything
 is drawn, and failures come back as structured objects (`code`, `path`, `hint`,
@@ -55,22 +61,24 @@ spec, which is what the framework actually executes:
 
 ```json
 {"viz_type": "bar", "x_axis": "date", "y_axis": "revenue",
- "group_by": "region", "agg": "sum"}
+ "group_by": "region", "agg": "sum", "time_unit": "quarter"}
 ```
 
 ```json
 {
   "viz_type": "bar",
   "encoding": {
-    "x":     {"field": "date",    "type": "temporal"},
+    "x":     {"field": "date",    "type": "temporal", "time_unit": "quarter"},
     "y":     {"field": "revenue", "type": "quantitative", "aggregate": "sum"},
     "color": {"field": "region",  "type": "nominal"}
   }
 }
 ```
 
-Both are accepted everywhere. When a contract carries both, the canonical block
-wins.
+Both are accepted everywhere, and both draw this. When a contract carries both,
+the canonical block wins.
+
+![Quarterly revenue, one bar per region in each quarter](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/dialect.png)
 
 **Vega-Lite is accepted too.** `mark`, `timeUnit`, `shape`, `row`/`column`,
 `"type": "Q"`, a channel-level `sort` or `stack`, `width`/`height`, `$schema` —
@@ -89,17 +97,34 @@ channels means.
 
 ## Chart types
 
+[![Nine charts: grouped bars, lines, stacked area, scatter, histogram, box plot, heatmap, violin, and bars with a line on a second axis](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/chart_types.png)](https://jmlopezfabian.github.io/JsonPlot/gallery/)
+
 `bar`, `line`, `area`, `scatter`, `hist`, `box`, `heatmap` on matplotlib; `bar`,
 `line`, `scatter`, `hist`, `box`, `violin`, `heatmap` on seaborn. Channels: `x`,
 `y`, `color`, `size`, `style`, `facet`, with aggregation, `time_unit`, `bin`,
 filters, sorting, limits, stacking and horizontal orientation. Axes take a
 `domain` and `style.reference_lines`; `layers` draws up to three more measures
 over a bar, line or area, on the same or a second y axis (matplotlib only).
-New chart types can be [registered](docs/architecture.md#core-and-backends) from
+New chart types can be [registered](https://jmlopezfabian.github.io/JsonPlot/architecture/#core-and-backends) from
 your own package.
 
 Not every type takes every option, and `jp.validate` says so: what a contract
 asks for is either drawn or rejected with a hint, never silently ignored.
+
+Two measures on two axes, for instance:
+
+```json
+{"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+ "sort": "-y",
+ "layers": [{"viz_type": "line", "axis": "right",
+             "y": {"field": "satisfaction", "aggregate": "mean", "domain": [1, 5]}}],
+ "title": "Revenue and satisfaction by region"}
+```
+
+![Bars of revenue with a line of mean satisfaction on the right axis](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/layers.png)
+
+Every chart type, with the contract that drew it, is in the
+[gallery](https://jmlopezfabian.github.io/JsonPlot/gallery/).
 
 ## Telling a model what to write
 
@@ -169,6 +194,7 @@ uv run evals --live
 
 ```bash
 jsonplot render contract.json data.csv -o chart.png
+jsonplot vega-lite contract.json data.csv  # the chart as an interactive Vega-Lite spec
 jsonplot validate contract.json data.csv   # exits 1 and writes the errors as JSON
 jsonplot describe data.csv                 # the context block for the prompt
 jsonplot contract data.csv                 # the whole contract, for the prompt
@@ -203,13 +229,26 @@ A JSON contract and a DataFrame make a whole Streamlit page — filters, KPIs,
 charts, tables, text — with no generated code executed:
 
 ```python
+import jsonplot as jp
 import jsonplot.streamlit as jps
 
+page = {
+    "title": "Sales",
+    "controls": [{"field": "region", "type": "multiselect"}],
+    "columns": 2,
+    "items": [
+        {"kpi": {"field": "revenue", "agg": "sum", "format": "compact", "prefix": "$"}},
+        {"chart": {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum"}},
+    ],
+}
 jp.validate_dashboard(page, df)       # every error at once, nested charts included
 jps.st_dashboard(page, df, interactive=True)
 ```
 
-`uv run streamlit run examples/dashboard_app.py` runs one; the syntax is in
+[![The example dashboard: four filters, three KPIs, a line chart and a bar chart](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/dashboard.png)](https://jmlopezfabian.github.io/JsonPlot/dashboard/)
+
+`uv run streamlit run examples/dashboard_app.py` runs the one in the picture,
+written in `examples/dashboard.json`; the syntax is in
 [Dashboards](https://jmlopezfabian.github.io/JsonPlot/dashboard/).
 
 ## Interactive charts
@@ -218,6 +257,8 @@ jps.st_dashboard(page, df, interactive=True)
 tooltips. pandas computes every number, so it shows the data the image shows.
 Also `st_plot(..., interactive=True)` and `jsonplot vega-lite contract.json
 data.csv`. See [Interactive charts](https://jmlopezfabian.github.io/JsonPlot/interactive/).
+
+![A line chart with a tooltip giving the date, revenue and region under the pointer](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/tooltip.png)
 
 ## MCP server
 
@@ -236,7 +277,10 @@ See [the MCP page](https://jmlopezfabian.github.io/JsonPlot/mcp/) for the tools 
 ```bash
 uv run python examples/gallery.py out/
 uv run streamlit run examples/streamlit_app.py   # a live contract editor
+uv run streamlit run examples/dashboard_app.py   # a page from examples/dashboard.json
 ```
+
+![The contract editor: the JSON on the left, the chart it draws on the right](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/editor.png)
 
 `examples/pydantic_ai_agent.ipynb` wires the whole thing to a
 [Pydantic AI](https://ai.pydantic.dev) agent running on a local model: the
@@ -253,7 +297,7 @@ without running.
 uv run pytest
 ```
 
-See `docs/architecture.md` for the pipeline, the error model, and how to add a
+See [Architecture](https://jmlopezfabian.github.io/JsonPlot/architecture/) for the pipeline, the error model, and how to add a
 chart type or a backend.
 
 ## The documentation site
@@ -269,7 +313,12 @@ from argparse, the error codes from the `Code` class. A push to `main` deploys
 it to GitHub Pages (`.github/workflows/docs.yml`), and the workflow refuses to
 deploy if `docs/CONTRACT.md` no longer matches what the code generates.
 
+The images in this README and in the guides are committed. After a change to how
+charts look, `uv run python scripts/gen_images.py` draws them again;
+`uv run --with playwright python scripts/gen_images.py --screenshots` also
+photographs the example apps, in the Chrome you have installed.
+
 ## License
 
-MIT — see [LICENSE](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE). Use it, change it, ship it in something you sell;
-just keep the copyright notice. It comes with no warranty.
+MIT — see [LICENSE](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE).
+Use it, change it, ship it in something you sell; just keep the copyright notice. It comes with no warranty.

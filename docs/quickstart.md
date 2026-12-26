@@ -42,6 +42,11 @@ fig = jp.plot({
 fig.savefig("chart.png", dpi=150, bbox_inches="tight")
 ```
 
+![Bar chart of revenue by region](images/hero.png)
+
+No CSV at hand? The images on this site use `sales()`, from
+`examples/sample_data.py` in the repository.
+
 `plot` returns a `matplotlib.figure.Figure` unless the contract asks for
 something else (`"format": "png" | "svg" | "base64"`).
 
@@ -51,7 +56,7 @@ The **flat** dialect is short and is what a model writes first:
 
 ```json
 {"viz_type": "bar", "x_axis": "date", "y_axis": "revenue",
- "group_by": "region", "agg": "sum", "time_unit": "month"}
+ "group_by": "region", "agg": "sum", "time_unit": "quarter"}
 ```
 
 The **canonical** dialect is what the framework executes, and it is what scales
@@ -61,12 +66,16 @@ once color, faceting or per-channel aggregation appear:
 {
   "viz_type": "bar",
   "encoding": {
-    "x":     {"field": "date",    "type": "temporal", "time_unit": "month"},
+    "x":     {"field": "date",    "type": "temporal", "time_unit": "quarter"},
     "y":     {"field": "revenue", "type": "quantitative", "aggregate": "sum"},
     "color": {"field": "region",  "type": "nominal"}
   }
 }
 ```
+
+Both draw the same chart:
+
+![Quarterly revenue, one bar per region in each quarter](images/dialect.png)
 
 And **Vega-Lite** is accepted as well, because the canonical dialect was shaped
 after it: `mark`, `timeUnit`, `shape`, `row`/`column`, `"type": "Q"`, a
@@ -79,8 +88,11 @@ channel-level `sort` or `stack`, `width`/`height` in pixels.
 ```
 
 That draws horizontal bars: swapping the channels is how Vega-Lite says so.
-What it has and this does not — `transform`, `layer`, `params`, a `data` source
-— fails with a hint naming the nearest equivalent rather than being ignored.
+
+![Horizontal bars of revenue by region](images/horizontal.png)
+
+What it has and this does not — `transform`, `layer`, `params`, a `data` source —
+fails with a hint naming the nearest equivalent rather than being ignored.
 
 All three are accepted everywhere, and they normalize into the canonical shape.
 When a contract carries both spellings, the canonical one wins. The full
@@ -97,8 +109,28 @@ if errors:
 
 `validate` returns every problem, not the first. That includes options the chart
 cannot honour (`stacked` on a line, a log scale over zeros, a theme that does
-not exist): nothing in a contract is silently ignored. With no DataFrame it checks the
-shape alone. See [Errors](errors.md).
+not exist): nothing in a contract is silently ignored. With no DataFrame it
+checks the shape alone. See [Errors](errors.md).
+
+## Go further
+
+A second measure on its own axis is a `layers` entry:
+
+```json
+{"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+ "sort": "-y",
+ "layers": [{"viz_type": "line", "axis": "right",
+             "y": {"field": "satisfaction", "aggregate": "mean", "domain": [1, 5]}}],
+ "title": "Revenue and satisfaction by region"}
+```
+
+![Bars of revenue with a line of mean satisfaction on the right axis](images/layers.png)
+
+`"theme": "dark"` changes the surface and the palette together:
+
+![Monthly revenue by region, one line each, on a dark background](images/dark.png)
+
+Heatmaps, facets, reference lines and the rest are in the [gallery](gallery.md).
 
 ## See what it understood
 
@@ -129,4 +161,6 @@ rather than pixels.
 
 - [Gallery](gallery.md) — every chart type, with its contract.
 - [Driving it from an agent](agents.md) — the part this was built for.
+- [Dashboards](dashboard.md) — a whole page from one contract.
+- [Interactive charts](interactive.md) — tooltips, from the same contract.
 - [From the terminal](cli.md) — the same thing without writing Python.

@@ -20,6 +20,8 @@ spec = {
 fig = jp.plot(spec, df)
 ```
 
+![Bar chart of revenue by region, drawn from the contract above](images/hero.png)
+
 [Quickstart](quickstart.md){ .md-button .md-button--primary }
 [Gallery](gallery.md){ .md-button }
 [The contract](CONTRACT.md){ .md-button }
@@ -67,6 +69,22 @@ the only thing that touches matplotlib.
 
 </div>
 
+## One contract, several places
+
+[![Nine charts: grouped bars, lines, stacked area, scatter, histogram, box plot, heatmap, violin, and bars with a line on a second axis](images/chart_types.png)](gallery.md)
+
+<div class="grid cards" markdown>
+
+-   [**An image**](gallery.md), with matplotlib or seaborn: every chart type,
+    with the contract that drew it.
+-   [**An interactive chart**](interactive.md): the same data as Vega-Lite, with
+    tooltips.
+-   [**A whole page**](dashboard.md): filters, KPIs, charts and tables in
+    Streamlit, from one JSON object.
+-   [**A tool for an agent**](mcp.md): an MCP server that charts your local files.
+
+</div>
+
 ## The contract writes itself
 
 The document you hand a model — chart types, channels, vocabulary, the rules the
@@ -102,8 +120,8 @@ right, because retrying until the validator is happy optimizes for the
 validator.</small>
 
 Which part of that document is doing the work is a separate question, and a
-measurable one: of its 12,530 characters, exactly one section survives a
-significance test. [What pays the rent](blog/paying-the-rent.md).
+measurable one: when it was last tested, on version 0.1, exactly one of its
+sections survived a significance test. [What pays the rent](blog/paying-the-rent.md).
 
 ## Where to go next
 
@@ -113,6 +131,7 @@ significance test. [What pays the rent](blog/paying-the-rent.md).
 -   [**Gallery**](gallery.md) — every chart type with the contract that drew it.
 -   [**Driving it from an agent**](agents.md) — the prompt, the repair loop, tool-calling.
 -   [**A Pydantic AI agent**](notebook.ipynb) — a notebook, run against a local model.
+-   [**In Streamlit**](streamlit.md) — a chart, or its errors, inside your app.
 -   [**Python API**](api.md) — every public function.
 -   [**Architecture**](architecture.md) — the pipeline, and how to add a chart type.
 
