@@ -41,13 +41,14 @@ classifiers = [
 ]
 dependencies = [
     "pydantic>=2.7",
-    "pandas>=2.1",
-    "matplotlib>=3.8",
+    "pandas>=2.2.2",
+    "matplotlib>=3.9",
 ]
 
 [project.optional-dependencies]
 seaborn = ["seaborn>=0.13"]
-streamlit = ["streamlit>=1.30"]
+# `st.image(use_container_width=...)` arrived in 1.40
+streamlit = ["streamlit>=1.40"]
 
 [project.urls]
 Repository = "https://github.com/jmlopezfabian/JsonPlot"
@@ -68,7 +69,7 @@ dev = [
     "pytest>=8.0",
     "ruff>=0.17",
     "seaborn>=0.13",
-    "streamlit>=1.30",
+    "streamlit>=1.40",
 ]
 docs = [
     "mkdocs-gen-files>=0.6.1",
@@ -89,6 +90,11 @@ jsonplot-evals = { workspace = true }
 # 1.27 is the first that understands `license = "MIT"` with `license-files`
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.uv]
+# the version is in the second file: without it an editable install keeps
+# reporting the old one after a bump
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/jsonplot/__init__.py" }]
 
 [tool.hatch.version]
 path = "src/jsonplot/__init__.py"

@@ -170,6 +170,12 @@ def test_the_surface_is_transparent_by_default(df):
 # --------------------------------------------------------------------------
 
 
+def _images(at: AppTest) -> list:
+    """The images on the page; older versions of AppTest call them by the name
+    of their protobuf field."""
+    return list(at.get("image")) or list(at.get("imgs"))
+
+
 def _app(body: str) -> AppTest:
     script = (
         f"import sys; sys.path.insert(0, {str(EXAMPLES)!r})\n"
@@ -186,7 +192,7 @@ def test_a_valid_contract_emits_an_image():
     at = _app(f"errors = jps.st_plot({BAR}, df)\n"
               "st.text('drawn' if not errors else 'failed')")
     assert not at.exception
-    assert len(at.image) == 1
+    assert len(_images(at)) == 1
     assert at.text[0].value == "drawn"
 
 
@@ -194,7 +200,7 @@ def test_a_broken_contract_shows_an_error_instead_of_crashing():
     at = _app(f"errors = jps.st_plot({BROKEN}, df)\n"
               "st.text(errors[0].code)")
     assert not at.exception          # the page survives
-    assert not at.image              # and draws nothing
+    assert not _images(at)              # and draws nothing
     assert len(at.error) == 1
     assert "COLUMN_NOT_FOUND" in at.error[0].value
     assert "did you mean `region`" in at.error[0].value
@@ -210,19 +216,19 @@ def test_errors_can_be_silenced():
     at = _app(f"jps.st_plot({BROKEN}, df, errors='silent')")
     assert not at.exception
     assert not at.error
-    assert not at.image
+    assert not _images(at)
 
 
 def test_a_caption_reaches_the_app():
     at = _app(f"jps.st_plot({BAR}, df, caption='Revenue')")
-    assert at.image[0].proto.imgs[0].caption == "Revenue"
+    assert _images(at)[0].proto.imgs[0].caption == "Revenue"
 
 
 def test_the_chart_can_be_drawn_in_a_container():
     at = _app("left, right = st.columns(2)\n"
               f"jps.st_plot({BAR}, df, target=right)")
     assert not at.exception
-    assert len(at.image) == 1
+    assert len(_images(at)) == 1
 
 
 def test_the_app_theme_is_picked_up_automatically():
@@ -251,12 +257,20 @@ def test_a_rerun_does_not_accumulate_figures():
 def test_the_example_app_runs():
     at = AppTest.from_file(str(EXAMPLES / "streamlit_app.py"), default_timeout=90).run()
     assert not at.exception
-    assert len(at.image) == 1
+    assert len(_images(at)) == 1
 
 
 def test_the_example_app_reports_a_failing_contract():
     at = AppTest.from_file(str(EXAMPLES / "streamlit_app.py"), default_timeout=90).run()
     at.selectbox[0].select("A contract that fails").run()
     assert not at.exception
-    assert not at.image
+    assert not _images(at)
     assert len(at.error) == 1
+
+
+@pytest.mark.parametrize("width", ["stretch", "content", 300])
+def test_every_width_is_accepted(width):
+    """`st.image` has spelled this three ways."""
+    at = _app(f"jps.st_plot({BAR}, df, width={width!r})")
+    assert not at.exception
+    assert len(_images(at)) == 1

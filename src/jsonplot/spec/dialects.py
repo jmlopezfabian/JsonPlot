@@ -168,8 +168,11 @@ def _from_vega_lite(raw: dict) -> dict:
 
     encoding = out.get("encoding")
     if isinstance(encoding, dict):
-        out["encoding"] = _vl_encoding(encoding, out)
-        _vl_horizontal(out)
+        hoisted: dict = {}
+        out["encoding"] = _vl_encoding(encoding, hoisted)
+        if _vl_horizontal(out) and "sort" in hoisted:
+            hoisted["sort"] = _swap_sort(hoisted["sort"])
+        out = {**hoisted, **out}
         _vl_zero(out)
     return out
 
@@ -215,7 +218,18 @@ def _vl_scale(ch: dict) -> dict:
     return ch
 
 
-def _vl_horizontal(out: dict) -> None:
+def _swap_sort(sort: Any) -> Any:
+    """A sort written against Vega-Lite's axes, once the channels are swapped."""
+    swap = {"x": "y", "y": "x"}
+    if isinstance(sort, str):
+        sign, by = (sort[0], sort[1:]) if sort[:1] in ("-", "+") else ("", sort)
+        return sign + swap.get(by, by)
+    if isinstance(sort, dict) and sort.get("by") in ("x", "y"):
+        return {**sort, "by": swap[sort["by"]]}
+    return sort
+
+
+def _vl_horizontal(out: dict) -> bool:
     """Vega-Lite says "horizontal bars" by swapping the channels; here there is
     a `style.orientation` for it.
 
@@ -223,22 +237,23 @@ def _vl_horizontal(out: dict) -> None:
     ambiguous — it is the only thing it can be — but the translation only fires
     when the contract says so itself, through the declared types or an
     aggregate on x. Guessing from the data would belong in the binder, not in a
-    dialect.
+    dialect. Returns whether it fired.
     """
     encoding = out.get("encoding")
     if not isinstance(encoding, dict):
-        return
+        return False
     if _canon_viz(out.get("viz_type") or out.get("mark") or "") not in ("bar", "area"):
-        return
+        return False
     x, y = encoding.get("x"), encoding.get("y")
     if not isinstance(x, dict) or not isinstance(y, dict):
-        return
+        return False
     if y.get("type") not in CATEGORICAL:
-        return
+        return False
     if x.get("type") != "quantitative" and "aggregate" not in x:
-        return
+        return False
     encoding["x"], encoding["y"] = y, x
     out.setdefault("orientation", "horizontal")
+    return True
 
 
 def _vl_encoding(encoding: dict, out: dict) -> dict:
