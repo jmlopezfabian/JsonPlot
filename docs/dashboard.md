@@ -133,7 +133,7 @@ from jsonplot.dashboard import (
     dashboard_schema, parse_dashboard, validate_dashboard,
 )
 
-validate_dashboard(spec, df)          # list[SpecError]; without df, shape only
+validate_dashboard(spec, df)          # list[SpecError]; without df, no data checks
 dashboard, errors = parse_dashboard(spec)
 frames = apply_controls(spec, df, {"region": ["North"]})   # one per item, None for text
 compute_kpi(dashboard.items[0].kpi, frames[0])

@@ -112,8 +112,8 @@ First the contract's shape: unknown keys, values that are not allowed. Once that
 is right, its columns, their types, and the options the chart cannot honour
 (`stacked` on a line, a log scale over zeros, a theme that does not exist).
 Nothing in a contract is silently ignored. With no DataFrame it checks the
-shape and the options, but not whether the columns exist or the chart has every
-channel it needs, so pass one before you draw. See [Errors](errors.md).
+shape and only some of the options, so an empty list does not yet mean the chart
+can be drawn: pass the data before you draw. See [Errors](errors.md).
 
 ## Go further
 

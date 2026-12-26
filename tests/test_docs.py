@@ -98,8 +98,10 @@ def test_the_contracts_in_the_guides_are_valid():
     for page in PAGES:
         if page.name == "CONTRACT.md":  # its example is a template
             continue
-        for block in re.findall(r"```json\n(.*?)```", page.read_text(encoding="utf-8"), re.S):
-            spec = json.loads(block)
+        text = page.read_text(encoding="utf-8")
+        specs = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", text, re.S)]
+        specs += map(ast.literal_eval, re.findall(r"^page = (\{\n.*?^\})", text, re.S | re.M))
+        for spec in specs:
             if not isinstance(spec, dict):
                 continue
             if "items" in spec:
@@ -109,7 +111,7 @@ def test_the_contracts_in_the_guides_are_valid():
             else:
                 continue
             checked += 1
-    assert checked >= 9
+    assert checked >= 10
 
 
 def _meaning(spec, df):

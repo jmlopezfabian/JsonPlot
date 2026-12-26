@@ -58,7 +58,8 @@ def validate(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
     Returns a list of errors rather than the first one: an agent repairs better
     when it sees them together. The shape is checked first, and the options,
     columns and types once the shape is right. Without `df` only the shape and
-    the options are checked, not the columns or the channels the chart needs.
+    some of the options are checked, so an empty list does not yet mean the
+    chart can be drawn.
     """
     parsed, errors = parse_spec(spec)
     if errors or parsed is None:
