@@ -1,0 +1,70 @@
+name: publish
+
+# Publishing a GitHub release is what puts a version on PyPI. There is no API
+# token anywhere: PyPI trusts this workflow, running in the `pypi` environment,
+# through OIDC (Trusted Publishing). The files are built once, checked, and the
+# job holding the credential only uploads them — it checks out nothing and runs
+# no code from the repository.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          # what goes to PyPI is not built from a cache another run wrote
+          enable-cache: false
+
+      - name: Build
+        run: uv build
+
+      - name: The tag must name the version that was built
+        # PyPI never lets a version be uploaded twice, so a release tagged
+        # v0.3.0 that ships 0.2.0 cannot be taken back
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if [ "$TAG" != "v$version" ] ||
+             [ ! -f "dist/jsonplot-$version-py3-none-any.whl" ] ||
+             [ ! -f "dist/jsonplot-$version.tar.gz" ]; then
+            echo "::error::release tag '$TAG' does not match the built files: $(ls dist | tr '\n' ' ')"
+            exit 1
+          fi
+
+      - name: The built wheel must import
+        run: uv run --isolated --no-project --with dist/*.whl python -c "import jsonplot"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/jsonplot
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1

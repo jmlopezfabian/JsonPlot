@@ -224,5 +224,5 @@ deploy if `docs/CONTRACT.md` no longer matches what the code generates.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Use it, change it, ship it in something you sell;
+MIT — see [LICENSE](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE). Use it, change it, ship it in something you sell;
 just keep the copyright notice. It comes with no warranty.

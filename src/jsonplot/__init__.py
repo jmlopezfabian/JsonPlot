@@ -8,7 +8,7 @@ from .spec.briefing import contract
 from .spec.models import Spec
 from .spec.schema import capability_summary, json_schema, tool_definition
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Code", "Spec", "SpecError", "SpecErrorGroup", "build_frame",
