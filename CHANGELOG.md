@@ -36,6 +36,10 @@ All notable changes to `jsonplot` are listed here. The format follows
   stacked means; `stacked` on seaborn; an aggregate on a scatter; and any other
   option the chosen chart cannot honour. A contract that validated on 0.1 may
   not on 0.2.
+- `validate` keeps checking a contract after refusing part of it, so a bad `agg`
+  no longer hides a misspelled column. An error that may only follow from a
+  refused part is left out. Without a DataFrame it now reports missing and
+  unsupported channels too.
 - `spec.models.VizType` is gone: chart types are checked against the registry.
 - The oldest versions supported are pandas 2.2.2, matplotlib 3.9 and, for the
   extra, Streamlit 1.40. The ones before were allowed but did not work.

@@ -170,7 +170,7 @@ at all about this framework, and lets the dialect translate:
 | columns + a sentence naming the flat keys | 28 / 144 | 51 / 144 |
 | columns + "write me Vega-Lite" | 39 / 144 | 43 / 144 |
 | columns + the generated contract | 79 / 144 | 98 / 144 |
-| …plus one repair round | 89 / 144 | 122 / 144 |
+| …plus one repair round | 89 / 144 | 123 / 144 |
 
 So the dialect does **not** replace the briefing, and it was worth measuring
 rather than assuming. What is left failing in that column is not spelling — it
@@ -308,10 +308,10 @@ qwen2.5:7b-instruct:
 |---|---|---|
 | columns + a sentence naming the flat keys | 28 / 144 | 51 / 144 |
 | columns + the briefing | 79 / 144 | 98 / 144 |
-| ...plus one repair round | 89 / 144 | 122 / 144 |
+| ...plus one repair round | 89 / 144 | 123 / 144 |
 
 The briefing moves both columns. The repair round moves them by very different
-amounts — twenty-four contracts that validate, ten that are right — and that gap is
+amounts — twenty-five contracts that validate, ten that are right — and that gap is
 the useful warning in the table: a loop that retries until the validator accepts
 is optimizing for the validator, so most of what it buys is a contract that
 draws the wrong chart convincingly. On a twelve-request version of this eval the

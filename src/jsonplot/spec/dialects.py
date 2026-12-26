@@ -482,7 +482,9 @@ def _infer_orientation(raw: dict, out: dict) -> None:
     """'barh' and 'horizontal_bar' carry the orientation in the name."""
     name = str(raw.get("viz_type") or raw.get("type") or "").lower()
     if name.replace("_", "") in ("barh", "horizontalbar", "hbar"):
-        out.setdefault("style", {}).setdefault("orientation", "horizontal")
+        style = out.setdefault("style", {})
+        if isinstance(style, dict):  # anything else is refused later
+            style.setdefault("orientation", "horizontal")
 
 
 def _merge(out: dict, path: tuple[str, ...], value: Any) -> None:

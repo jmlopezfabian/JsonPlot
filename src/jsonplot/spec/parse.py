@@ -65,6 +65,63 @@ def parse_spec(raw: Any) -> tuple[Spec | None, list[SpecError]]:
     return (None, [unavailable]) if unavailable else (spec, [])
 
 
+def canonical_dict(raw: Any) -> dict | None:
+    """The contract in the canonical spelling, not validated. None if it is not
+    an object at all."""
+    if isinstance(raw, Spec):
+        return raw.model_dump(exclude_none=True)
+    if isinstance(raw, (str, bytes)):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+    return dialects.normalize(raw) if isinstance(raw, dict) else None
+
+
+def salvage(canonical: dict) -> Spec | None:
+    """The contract without the parts the schema refuses.
+
+    For finding what else is wrong, never for drawing. None when what is left
+    cannot be a contract: no `viz_type`, or no `encoding`.
+    """
+    rest, _ = _refuse_bare_aggregates(_copied(canonical))
+    while True:
+        try:
+            return Spec.model_validate(rest)
+        except ValidationError as exc:
+            written = {_written(rest, err["loc"]) for err in exc.errors()}
+        if () in written:
+            return None
+        # items from the last to the first: removing one renumbers those after it
+        inside = {loc for loc in written
+                  if not any(loc[:n] in written for n in range(1, len(loc)))}
+        for loc in sorted(inside, key=lambda loc: [(str(type(p)), p) for p in loc],
+                          reverse=True):
+            parent = rest
+            for part in loc[:-1]:
+                parent = parent[part]
+            del parent[loc[-1]]
+
+
+def _copied(tree: Any) -> Any:
+    """Unlike `deepcopy`, an object used twice becomes two."""
+    if isinstance(tree, dict):
+        return {k: _copied(v) for k, v in tree.items()}
+    return [_copied(v) for v in tree] if isinstance(tree, list) else tree
+
+
+def _written(tree: Any, loc: tuple) -> tuple:
+    """The deepest part of `loc` that is in the contract: a missing key is not,
+    and neither is what a shorthand stands for."""
+    for n, part in enumerate(loc):
+        there = (part in tree if isinstance(tree, dict)
+                 else isinstance(tree, list) and isinstance(part, int) and part < len(tree))
+        if not there:
+            return loc[:n]
+        tree = tree[part]
+    return loc
+
+
 def _refuse_bare_aggregates(canonical: dict) -> tuple[dict, list[SpecError]]:
     """An aggregate with no column on a chart that does not aggregate.
 

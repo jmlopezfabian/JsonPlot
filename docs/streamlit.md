@@ -57,10 +57,8 @@ right, and an expander showing the contract exactly as a model receives it.
 
 ![The contract editor: the JSON on the left, the chart it draws on the right](images/editor.png)
 
-A contract that cannot be drawn shows its errors where the chart would be.
-This one also misspells a column, which is reported once the aggregation is
-fixed: columns are checked when the contract itself is well formed.
+A contract that cannot be drawn shows its errors where the chart would be:
 
-![The editor with an aggregation that does not exist: the error, its path and the values allowed](images/errors.png)
+![The editor with an aggregation that does not exist and a misspelled column: both errors, each with its path and what to write instead](images/errors.png)
 
 To describe a whole page rather than one chart, see [Dashboards](dashboard.md).

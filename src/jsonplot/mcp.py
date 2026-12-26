@@ -49,6 +49,7 @@ import pandas as pd
 
 from . import api
 from .binding.errors import SpecError, SpecErrorGroup, close_matches
+from .binding.partial import readable
 from .cli import _read_data
 from .render.driver import close, render
 from .spec import briefing
@@ -285,18 +286,23 @@ def _check_parquet_size(path: Path) -> None:
 def _parse(contract: Any) -> tuple[Spec | None, list[SpecError]]:
     """`parse_spec`, plus the one thing valid contracts may not do here."""
     spec, errors = parse_spec(contract)
-    if spec is not None and spec.output.path is not None:
-        errors = [*errors, SpecError(
-            "OUTPUT_PATH_NOT_ALLOWED", "output.path",
-            "this server does not write files",
-            hint="remove 'output.path'; the image is returned in the response")]
-    return spec, errors
+    return spec, errors + _output_path(spec)
+
+
+def _output_path(spec: Spec | None) -> list[SpecError]:
+    if spec is None or spec.output.path is None:
+        return []
+    return [SpecError(
+        "OUTPUT_PATH_NOT_ALLOWED", "output.path",
+        "this server does not write files",
+        hint="remove 'output.path'; the image is returned in the response")]
 
 
 def _validate(contract: Any, df: pd.DataFrame) -> list[SpecError]:
     spec, errors = _parse(contract)
     if spec is None:
-        return errors
+        # what can still be read of it is checked too
+        return api.validate(contract, df) + _output_path(readable(contract, errors))
     return errors + api.validate(spec, df)
 
 
@@ -497,8 +503,7 @@ def create_server(
         "revenue", "aggregate": "sum"}}}. `path` is a data file as in
         `describe_data`. If the contract cannot be drawn, the result is an
         error listing the problems with `code`, `path`, `hint` and
-        `did_you_mean`: fix the contract and call again. Columns are checked
-        once the shape is right, so a second call can bring new ones. Nothing is written to
+        `did_you_mean`: fix the contract and call again. Nothing is written to
         disk, so leave `output.path` out. Very large `figsize` or `dpi` values
         are scaled down.
         """
