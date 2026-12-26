@@ -571,3 +571,25 @@ def test_the_bins_of_large_values_are_told_apart():
     for text in _all(chart, "_bin"):
         low, high = text.split(" – ")
         assert low != high and "e+" not in text
+
+
+@pytest.mark.parametrize("scale", ["log", "symlog"])
+def test_a_reference_line_below_a_log_histogram_keeps_the_axis_valid(scale):
+    df = pd.DataFrame({"v": np.geomspace(1, 1000, 30)})
+    chart = to_vega_lite({"viz_type": "hist", "encoding": {"x": {"field": "v", "scale": scale}},
+                          "style": {"reference_lines": [{"axis": "x", "value": 0.5}]}}, df)
+    [bars] = _marks_of(chart, "bar")
+    assert 0 < bars["encoding"]["x"]["scale"]["domainMin"] < 0.5 or scale == "symlog"
+    assert -2 < bars["encoding"]["x"]["scale"]["domainMin"] < 0.5
+
+
+def test_the_log_floor_is_read_once_per_view(monkeypatch):
+    from jsonplot.export import _marks
+
+    calls = []
+    floor_of = _marks._floor_of
+    monkeypatch.setattr(_marks, "_floor_of", lambda c: calls.append(1) or floor_of(c))
+    df = pd.DataFrame({"x": np.repeat(range(200), 2), "c": list("pq") * 200, "v": 5})
+    to_vega_lite({"viz_type": "area", "stacked": True, "encoding": {
+        "x": "x", "y": {"field": "v", "scale": "log"}, "color": "c"}}, df)
+    assert len(calls) == 1
