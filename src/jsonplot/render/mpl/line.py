@@ -19,7 +19,7 @@ class LineRenderer(Renderer):
     def draw(self, ax, ctx: RenderContext) -> None:
         cats = (sh.categories(ctx.x_values(), "x")
                 if self.x_is_categorical(ctx) else None)
-        styles = sh.categories(ctx.pf, "style")
+        styles = sh.categories(ctx.full if ctx.full is not None else ctx.pf, "style")
 
         for cat, part in ctx.groups():
             part = _left_to_right(part, cats)
@@ -51,8 +51,10 @@ class AreaRenderer(LineRenderer):
             super().draw(ax, ctx)
 
     def _stacked(self, ax, ctx: RenderContext) -> None:
-        index = sh.categories(ctx.x_values(), "x")
         categorical = self.x_is_categorical(ctx)
+        # positions are shared by every facet; dates are not, and a band must not
+        # run at zero through the ones only another facet has
+        index = sh.categories(ctx.x_values() if categorical else ctx.pf, "x")
         if categorical:
             xs = np.arange(len(index))
         else:

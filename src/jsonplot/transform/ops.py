@@ -53,8 +53,35 @@ def filter_mask(df: pd.DataFrame, f: Filter) -> pd.Series:
 def _coerce(s: pd.Series, v):
     """Lets a date column be compared against the string '2024-01-01'."""
     if pd.api.types.is_datetime64_any_dtype(s) and isinstance(v, str):
-        return pd.Timestamp(v)
+        stamp = pd.Timestamp(v)
+        zone = s.dt.tz
+        if zone is not None:  # a date with no zone is a date where the data is
+            return stamp.tz_localize(zone) if stamp.tzinfo is None else stamp
+        return stamp if stamp.tzinfo is None else stamp.tz_convert("UTC").tz_localize(None)
     return v
+
+
+def periods_to_dates(df: pd.DataFrame) -> pd.DataFrame:
+    """Period columns as the date each period starts on, which is how they are
+    drawn; pandas will not compare or bucket them as they come."""
+    periods = [i for i, dtype in enumerate(df.dtypes) if isinstance(dtype, pd.PeriodDtype)]
+    if not periods:
+        return df
+    df = df.copy()
+    for i in periods:
+        df.isetitem(i, df.iloc[:, i].dt.to_timestamp())
+    return df
+
+
+def plain_numbers(pf: pd.DataFrame) -> pd.DataFrame:
+    """Nullable numeric columns as numpy ones: matplotlib has no `pd.NA`."""
+    for col in pf.columns:
+        s = pf[col]
+        if (pd.api.types.is_extension_array_dtype(s.dtype)
+                and pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s)):
+            pf = pf.assign(**{col: s.to_numpy(float, na_value=np.nan) if s.isna().any()
+                              else s.to_numpy()})
+    return pf
 
 
 def rows_removed(df: pd.DataFrame, f: Filter) -> int:
@@ -116,7 +143,8 @@ def bin_edges(s: pd.Series, spec: Bin) -> np.ndarray:
     # the tolerance keeps float noise (0.3 / 0.1) from adding an empty bin
     count = max(int(np.ceil((values.max() - lo) / spec.step - 1e-9)), 1)
     edges = lo + spec.step * np.arange(count + 1)
-    edges[-1] = max(edges[-1], values.max())
+    # and may leave either end just inside the data
+    edges[0], edges[-1] = min(edges[0], values.min()), max(edges[-1], values.max())
     return edges
 
 
@@ -128,8 +156,10 @@ def apply_bin(s: pd.Series, spec: Bin) -> pd.Series:
     """
     if s.dropna().empty:
         return s.astype(float)
-    cut = pd.cut(s, bins=bin_edges(s, spec), include_lowest=True)
-    return cut.map(lambda iv: iv.mid if isinstance(iv, pd.Interval) else np.nan).astype(float)
+    edges = bin_edges(s, spec)
+    # from the edges themselves: the intervals `cut` returns are rounded
+    middles = pd.Series((edges[:-1] + edges[1:]) / 2)
+    return pd.cut(s, bins=edges, include_lowest=True, labels=False).map(middles).astype(float)
 
 
 # --------------------------------------------------------------------------

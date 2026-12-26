@@ -21,8 +21,8 @@ def json_schema() -> dict:
 
 #: What the tool description carries. The schema already states the shape, so
 #: the prose only has to cover what a schema cannot: which channels each type
-#: takes and the rules the validator enforces.
-TOOL_SECTIONS = ("types", "channels", "rules")
+#: takes, the names of themes and palettes, and the rules the validator enforces.
+TOOL_SECTIONS = ("types", "channels", "style", "rules")
 
 
 def tool_definition(name: str = TOOL_NAME, sections: tuple[str, ...] | None = None) -> dict:

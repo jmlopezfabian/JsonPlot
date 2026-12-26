@@ -24,6 +24,7 @@ from ..render.mpl import _shared as sh
 from ..render.mpl.distribution import hist_edges
 from ..render.mpl.heatmap import _ink, _order
 from ..render.mpl.scatter import DEFAULT_SIZE, ScatterRenderer
+from ..spec.capabilities import CAPABILITIES
 from ..theme import palettes, themes
 from . import _theme
 from ._values import MS_PER_DAY, clean, date_labels, labels_for, millis, number_millis
@@ -41,15 +42,17 @@ class Part:
 
 
 class View:
-    def __init__(self, ctx: RenderContext):
+    def __init__(self, ctx: RenderContext, frames: list[pd.DataFrame] | None = None):
         self.ctx = ctx
+        self.frames = frames or []
         self.bound = bound = ctx.bound
         self.style = bound.style
         self.horizontal = self.style.orientation == "horizontal"
         self.ink = _theme.inks(self.style.theme)
         x = bound.get("x")
         #: share of each category's band left empty; None: Vega's own
-        self.band_gap: float | None = 0.2 if bound.viz_type == "bar" else None
+        bars = "bar" in [bound.viz_type, *(la.viz_type for la in bound.layers)]
+        self.band_gap: float | None = 0.2 if bars else None
         #: whether x places categories side by side rather than measuring
         self.categorical = x is None or x.is_discrete or bound.capability.positional_x
         self.temporal = x is not None and x.type == "temporal"
@@ -64,6 +67,23 @@ class View:
             self.categories = {}
         self.series = labels_for(ctx.series, None)
         self.styles = labels_for(sh.categories(ctx.full, "style"), None)
+
+    @property
+    def from_zero(self) -> bool:
+        """Whether anything read on the left axis has to start at zero."""
+        return self.bound.capability.from_zero or any(
+            CAPABILITIES[la.viz_type].from_zero
+            for la in self.bound.layers if la.axis == "left")
+
+    @property
+    def floor(self) -> float | None:
+        """Where bars start on a log axis, which has no zero to start from: one
+        place for every facet and layer, or their lengths would not compare."""
+        y = self.bound.spec.encoding.y
+        if y is None or y.scale != "log":
+            return None
+        return _floor_of([self.ctx.full["y"]] + [
+            f["y"] for la, f in zip(self.bound.layers, self.frames) if la.axis == "left"])
 
     # -- where things go -----------------------------------------------------
 
@@ -114,7 +134,7 @@ class View:
 
     def measure(self, field: str = "y") -> dict:
         scale = self._scale("y")
-        scale["zero"] = self.bound.capability.from_zero and scale.get("type") != "log"
+        scale["zero"] = self.from_zero and scale.get("type") != "log"
         axis = {"grid": self._grid("y")}
         compact(axis, self.ctx.full.get("y"))
         return {"field": field, "type": "quantitative", "title": self.ylabel or None,
@@ -220,7 +240,10 @@ def compact(axis: dict, values) -> None:
         return
     top = pd.to_numeric(values, errors="coerce").abs().replace(np.inf, np.nan).max()
     if pd.notna(top) and top >= driver.COMPACT_ABOVE:
-        axis["labelExpr"] = "replace(format(datum.value, '~s'), 'G', 'B')"
+        # only the large ones: `~s` would write 0.05 as "50m"
+        axis["labelExpr"] = ("abs(datum.value) >= 1000"
+                             " ? replace(format(datum.value, '~s'), 'G', 'B')"
+                             " : format(datum.value, '~g')")
 
 
 def _finite(rows: list[dict], *fields: str) -> list[dict]:
@@ -233,13 +256,10 @@ def _decade_below(value: float) -> float:
     return float(10 ** (np.ceil(np.round(np.log10(value), 9)) - 1))
 
 
-def _log_floor(view: View, values) -> float | None:
-    """Where a bar starts on a log axis, which has no zero to start from."""
-    y = view.bound.spec.encoding.y
-    if y is None or y.scale != "log":
-        return None
-    positive = [v for v in values if v is not None and v > 0]
-    return _decade_below(min(positive)) if positive else None
+def _floor_of(columns: list[pd.Series]) -> float | None:
+    values = pd.concat(columns).astype(float)
+    values = values[(values > 0) & np.isfinite(values)]
+    return _decade_below(values.min()) if len(values) else None
 
 
 def _text(view: View, rows: list, encoding: dict, **props) -> Part:
@@ -265,10 +285,15 @@ def _stack(view: View, pf: pd.DataFrame, index: list) -> list[dict]:
         ys = part.set_index("x")["y"].reindex(index).fillna(0).to_numpy(dtype=float)
         base = stack.push(ys)
         frame = pd.DataFrame({"x": index, "y": ys, "color": cat})
+        if "facet" in pf.columns:
+            frame["facet"] = pf["facet"].iloc[0]
         rows = view.rows(frame)
         for row, y, b in zip(rows, ys, base):
             row["_y0"], row["_y1"] = clean(float(b)), clean(float(b + y))
             row["_mid"] = clean(float(b + y / 2))
+            if view.floor is not None:  # nothing on a log axis is at zero
+                for key in ("_y0", "_y1"):
+                    row[key] = max(row[key] or 0, view.floor)
         out += rows
     return out
 
@@ -302,20 +327,15 @@ def bar(view: View) -> list[Part]:
     stacked = view.style.stacked and ctx.has_color
     if stacked:
         rows = _stack(view, ctx.pf, list(view.categories))
-        floor = _log_floor(view, [r["_y1"] for r in rows])
-        if floor is not None:
-            for row in rows:
-                row["_y0"] = max(row["_y0"], floor)
         encoding[value_axis] = view.stacked_measure(rows)
         encoding[f"{value_axis}2"] = {"field": "_y0"}
         extra = {"stroke": view.ink["surface"], "strokeWidth": 1}
     else:
         rows = _finite(view.rows(ctx.pf), "y")
         encoding[value_axis] = view.measure()
-        floor = _log_floor(view, [r["y"] for r in rows])
-        if floor is not None:
+        if view.floor is not None:
             for row in rows:
-                row["_y0"] = floor
+                row["_y0"] = view.floor
             encoding[f"{value_axis}2"] = {"field": "_y0"}
         if ctx.has_color:
             encoding[f"{cat_axis}Offset"] = {
@@ -362,7 +382,9 @@ def line(view: View, fill: bool = False) -> list[Part]:
 
     parts = []
     if fill:
-        area = {k: v for k, v in encoding.items() if k != "strokeDash"}
+        # an area is one item to a pointer, which would always be told its
+        # first row: the points of the line answer instead
+        area = {k: v for k, v in encoding.items() if k not in ("strokeDash", "tooltip")}
         if view.styles:
             area["detail"] = {"field": "style"}
         parts.append(Part(rows, view.mark("area", opacity=0.18, **view.fill()), area))
@@ -382,15 +404,19 @@ def area(view: View) -> list[Part]:
     ctx = view.ctx
     if not (view.style.stacked and ctx.has_color):
         return line(view, fill=True)
-    index = list(sh.categories(ctx.x_values(), "x"))
-    if not view.categorical:
-        index = sorted(index)
+    index = (sh.categories(ctx.x_values(), "x") if view.categorical
+             else sorted(sh.categories(ctx.pf, "x")))
     rows = _stack(view, ctx.pf, index)
     encoding = {"x": view.position(), "y": view.stacked_measure(rows),
                 "y2": {"field": "_y0"}}
     view.color(encoding)
-    encoding["tooltip"] = view.tooltip()
     parts = [Part(rows, view.mark("area", opacity=0.9), encoding)]
+    # one item per value, for the pointer to find: an area is a single one
+    points = {**{k: v for k, v in encoding.items() if k != "y2"},
+              "tooltip": view.tooltip()}
+    drawn = [row for row in rows if row["y"]]
+    parts.append(Part(rows if len(drawn) == len(rows) else drawn,
+                      view.mark("point", filled=True, size=70, opacity=0), points))
     if view.style.annotate:
         parts += _segment_labels(view, rows, encoding, "x")
     return parts
@@ -452,6 +478,17 @@ def scatter(view: View) -> list[Part]:
 # --------------------------------------------------------------------------
 
 
+def _with_lines(view: View, low: float, high: float) -> tuple[float, float]:
+    """The range of the bins, widened to show any reference line on x."""
+    pad = 0.06 * (high - low)
+    for line_ in view.style.reference_lines or []:
+        if line_.axis == "x":
+            at = number_millis(line_.value) if isinstance(line_.value, str) else line_.value
+            low = min(low, at - pad) if at <= low else low
+            high = max(high, at + pad) if at >= high else high
+    return low, high
+
+
 def hist(view: View) -> list[Part]:
     ctx = view.ctx
     edges = np.asarray(hist_edges(ctx), dtype=float)
@@ -466,7 +503,7 @@ def hist(view: View) -> list[Part]:
         texts = date_labels(pd.Series(pd.to_datetime(at, unit="ms")))
     else:
         at = [float(e) for e in edges]
-        texts = [f"{e:.6g}" for e in at]
+        texts = sh.spaced_numbers(at, sep=",")
 
     top = np.zeros(len(edges) - 1)
     floor = 0.5 if (y := view.bound.spec.encoding.y) and y.scale == "log" else 0.0
@@ -484,7 +521,8 @@ def hist(view: View) -> list[Part]:
 
     x = view.position("x0")
     x["bin"] = "binned"
-    x["scale"] = {"domainMin": at[0], "domainMax": at[-1], **x["scale"], "nice": False}
+    low, high = _with_lines(view, at[0], at[-1])
+    x["scale"] = {"domainMin": low, "domainMax": high, **x["scale"], "nice": False}
     y_def = view.measure("_y1")
     compact(y_def["axis"], pd.Series(top))
     encoding = {"x": x, "x2": {"field": "x1"}, "y": y_def, "y2": {"field": "_y0"}}
@@ -682,7 +720,7 @@ def layer_parts(view: View, base: list[Part],
     if not view.categorical:  # bars on a continuous axis: as wide as its spacing
         xs = ctx.pf["x"]
         numbers = np.asarray(millis(xs) if view.temporal else xs, dtype=float)
-        gaps = np.diff(np.unique(numbers))
+        gaps = np.diff(np.unique(numbers[np.isfinite(numbers)]))
         unit = float(gaps.min()) if len(gaps) else (MS_PER_DAY if view.temporal else 1.0)
 
     seen: set[int] = set()
@@ -690,7 +728,7 @@ def layer_parts(view: View, base: list[Part],
         if part.mark["type"] == "rule" or "color" in part.encoding:
             continue  # reference lines are not series
         if part.mark["type"] == "text":  # annotations sit beside their bar
-            if "y" in part.rows[0]:
+            if part.rows and "y" in part.rows[0]:
                 for row in part.rows:
                     row["_series"] = names[0]
                 if bound.viz_type == "bar" and len(bars) > 1:
@@ -708,9 +746,11 @@ def layer_parts(view: View, base: list[Part],
     titles = ", ".join(dict.fromkeys(
         la.y.title for la in bound.layers if la.axis == "right"))
     left, right = list(base), []
+    right_floor = _floor_of([f["y"] for la, f in zip(bound.layers, frames)
+                             if la.axis == "right"] or [pd.Series(dtype=float)])
     for i, (layer, frame) in enumerate(zip(bound.layers, frames), 1):
         rows = view.rows(frame)
-        rows = _finite(rows, "y") if layer.viz_type != "line" else rows
+        rows = _finite(rows, "x", "y") if layer.viz_type != "line" else rows
         for row in rows:
             row["_series"] = names[i]
         if layer.axis == "right":
@@ -730,7 +770,7 @@ def layer_parts(view: View, base: list[Part],
         props: dict = {}
         if layer.viz_type == "bar":
             if y["scale"].get("type") == "log" and rows:
-                floor = _decade_below(min(r["y"] for r in rows))
+                floor = right_floor if layer.axis == "right" else view.floor
                 for row in rows:
                     row["_y0"] = floor
                 encoding["y2"] = {"field": "_y0"}
@@ -741,6 +781,7 @@ def layer_parts(view: View, base: list[Part],
                 for row in rows:
                     row["_x0"] = row["x"] + (slot[0] - slot[1] / 2) * unit
                     row["_x1"] = row["x"] + (slot[0] + slot[1] / 2) * unit
+                    row["_xm"] = row["x"] + slot[0] * unit
                 encoding["x"] = view.position("_x0")
                 encoding["x2"] = {"field": "_x1"}
                 encoding.setdefault("y2", {"datum": 0})
@@ -753,9 +794,12 @@ def layer_parts(view: View, base: list[Part],
                                                  "opacity": 1 if len(rows) == 1 else 0}}
         marks = [Part(rows, view.mark(kind, **props), encoding)]
         if layer.viz_type == "area":
-            marks.insert(0, Part(rows, view.mark("area", opacity=0.18), encoding))
+            marks.insert(0, Part(rows, view.mark("area", opacity=0.18),
+                                 {k: v for k, v in encoding.items() if k != "tooltip"}))
         if view.style.annotate:
             channels = {k: v for k, v in encoding.items() if k in ("x", "y", "xOffset")}
+            if layer.viz_type == "bar" and not view.categorical:
+                channels["x"] = view.position("_xm")
             marks.append(_point_labels(view, _finite(rows, "y"), channels))
         (right if layer.axis == "right" else left).extend(marks)
     return left, right

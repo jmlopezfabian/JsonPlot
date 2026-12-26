@@ -40,8 +40,11 @@ it is wrong the failure is actionable.
 ## Install
 
 ```bash
-uv sync            # or: pip install -e ".[seaborn,streamlit]"
+pip install jsonplot                       # matplotlib only
+pip install "jsonplot[seaborn,streamlit]"  # with the optional extras
 ```
+
+From a clone of the repository, `uv sync` installs everything the tests need.
 
 ## Three dialects
 

@@ -110,6 +110,7 @@ def bind(spec: Spec, df: pd.DataFrame) -> tuple[BoundSpec | None, list[SpecError
     """Spec × DataFrame -> BoundSpec. Collects every error it finds."""
     errors = check_options(spec)
     cap = CAPABILITIES[spec.viz_type]
+    df = ops.periods_to_dates(df)
     columns = list(df.columns)
 
     _check_channel_set(spec, cap, errors)
@@ -292,8 +293,9 @@ def _bind_channel(role, ch: Channel, frame, columns, cap, errors) -> BoundChanne
     )
     # counted on what gets drawn: two years of days bucketed by year are two
     # series, not seven hundred. A missing color or facet is one more category.
-    bound.n_unique = int(_derived(series, bound, cap).nunique(
-        dropna=role not in ("color", "facet", "style")))
+    if ch.aggregate != "count":  # which needs no comparable values
+        bound.n_unique = int(_derived(series, bound, cap).nunique(
+            dropna=role not in ("color", "facet", "style")))
     return bound
 
 

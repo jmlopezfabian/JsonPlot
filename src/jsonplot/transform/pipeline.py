@@ -30,7 +30,7 @@ def build_plot_frame(bound: BoundSpec) -> pd.DataFrame:
     pf = _aggregate(pf, bound)
     pf = _sort(pf, bound)
     pf = _limit(pf, bound)
-    return pf.reset_index(drop=True)
+    return ops.plain_numbers(pf.reset_index(drop=True))
 
 
 # --------------------------------------------------------------------------
@@ -57,7 +57,7 @@ def build_layer_frames(bound: BoundSpec, base: pd.DataFrame) -> list[pd.DataFram
         pf = pf[pf["x"].isin(list(order))]
         ranks = [order[value] for value in pf["x"]]
         pf = pf.iloc[sorted(range(len(ranks)), key=ranks.__getitem__)]
-        out.append(pf.reset_index(drop=True))
+        out.append(ops.plain_numbers(pf.reset_index(drop=True)))
     return out
 
 

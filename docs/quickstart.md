@@ -5,13 +5,13 @@
 === "uv"
 
     ```bash
-    uv add jsonplot            # or, in this repo: uv sync
+    uv add "jsonplot[seaborn,streamlit]"   # or, in this repo: uv sync
     ```
 
 === "pip"
 
     ```bash
-    pip install -e ".[seaborn,streamlit]"
+    pip install "jsonplot[seaborn,streamlit]"
     ```
 
 `seaborn` and `streamlit` are optional: without them the library still draws
