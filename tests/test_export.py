@@ -593,3 +593,17 @@ def test_the_log_floor_is_read_once_per_view(monkeypatch):
     to_vega_lite({"viz_type": "area", "stacked": True, "encoding": {
         "x": "x", "y": {"field": "v", "scale": "log"}, "color": "c"}}, df)
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("line", [None, 0.5, 2000])
+def test_a_log_histogram_whose_first_bin_starts_at_zero(line):
+    df = pd.DataFrame({"v": np.geomspace(1, 1000, 30)})
+    lines = [{"axis": "x", "value": line}] if line else None
+    chart = to_vega_lite({"viz_type": "hist", "encoding": {
+        "x": {"field": "v", "scale": "log", "bin": {"step": 100}}},
+        "style": {"reference_lines": lines}}, df)
+    json.dumps(chart, allow_nan=False)
+    [bars] = _marks_of(chart, "bar")
+    scale = bars["encoding"]["x"]["scale"]
+    assert 0 < scale["domainMin"] <= 1 and scale["domainMax"] >= (line or 1000)
+    assert all(r["x0"] > 0 for r in _rows_with(chart, "x0"))

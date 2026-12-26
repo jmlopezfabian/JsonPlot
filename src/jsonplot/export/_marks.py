@@ -515,6 +515,10 @@ def hist(view: View) -> list[Part]:
     else:
         at = [float(e) for e in edges]
         texts = sh.spaced_numbers(at, sep=",")
+        if view.bound.spec.encoding.x.scale == "log" and at[0] <= 0:
+            # a step can start the first bin at zero, which a log axis has not
+            values = ctx.full["x"].astype(float)
+            at[0] = float(values[values > 0].min())
 
     top = np.zeros(len(edges) - 1)
     floor = 0.5 if (y := view.bound.spec.encoding.y) and y.scale == "log" else 0.0
