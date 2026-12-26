@@ -294,3 +294,84 @@ def test_nested_json_is_described(root):
     assert not described.is_error
     assert payload(described)["columns"]["tags"]["inferred_type"] == "nested"
     assert not call(server, "get_contract", path="orders.json").is_error
+
+
+# --------------------------------------------------------------------------
+# second review round
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("roots", [[], [""], ["  "]])
+def test_no_root_is_not_the_working_directory(roots, root, monkeypatch):
+    monkeypatch.chdir(root)
+    with pytest.raises(ValueError):
+        create_server(roots)
+
+
+def test_an_empty_root_option_does_not_start(root, monkeypatch):
+    monkeypatch.chdir(root)
+    with pytest.raises(SystemExit):
+        server_module.main(["--root", ""])
+
+
+def test_the_contract_of_a_wide_file_is_bounded(root):
+    header = ",".join(f"c{i}" for i in range(3000))
+    row = ",".join(["x" * 50_000] + ["1"] * 2999)
+    (root / "wide.csv").write_text(f"{header}\n{row}\n")
+    server = create_server([root])
+    plain = call(server, "get_contract").content[0].text
+    wide = call(server, "get_contract", path="wide.csv").content[0].text
+    assert len(wide) - len(plain) < 25_000
+    assert "2800 more columns" in wide
+
+
+def test_a_suggested_path_works(root):
+    (root / "sub").mkdir()
+    (root / "sub" / "sales.csv").write_text(CSV)
+    server = create_server([root])
+    for sent in ("sub/salez.csv", str(root / "sub" / "salez.csv")):
+        [suggested] = payload(call(server, "describe_data", path=sent))[
+            "errors"][0]["did_you_mean"]
+        assert "sub" in suggested
+        assert not call(server, "describe_data", path=suggested).is_error
+
+
+def test_every_listed_file_can_be_read(root):
+    cache = root / ".cache"
+    cache.mkdir()
+    (cache / "abc").write_text(CSV)
+    (cache / "x.csv").write_text(CSV)
+    (root / "noext").write_text(CSV)
+    for name, target in (("a.csv", cache / "abc"), ("b.csv", cache / "x.csv"),
+                         ("c.csv", root / "noext"), ("d.csv", root / "sales.csv")):
+        (root / name).symlink_to(target)
+    server = create_server([root])
+    listed = [f["path"] for f in payload(call(server, "list_data"))["files"]]
+    assert {os.path.basename(p) for p in listed} == {"d.csv", "sales.csv"}
+    assert not any(call(server, "describe_data", path=p).is_error for p in listed)
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_a_hidden_root_is_allowed_in_any_order(root, flip):
+    private = root / ".priv"
+    private.mkdir()
+    (private / "p.csv").write_text(CSV)
+    roots = [root, private]
+    server = create_server(roots[::-1] if flip else roots)
+    assert not call(server, "describe_data", path=str(private / "p.csv")).is_error
+
+
+def test_an_overlong_name_is_an_invalid_path(root):
+    result = call(create_server([root]), "describe_data", path="a" * 300 + ".csv")
+    assert codes(result) in (["INVALID_PATH"], ["FILE_NOT_FOUND"], ["DATA_UNREADABLE"])
+    assert str(root) not in result.content[0].text
+
+
+def test_infinite_values_are_still_json(root):
+    (root / "inf.csv").write_text("v\n1.5\ninf\n")
+    text = call(create_server([root]), "describe_data", path="inf.csv").content[0].text
+
+    def refuse(name):
+        raise AssertionError(name)
+
+    assert json.loads(text, parse_constant=refuse)["columns"]["v"]["max"] == "inf"

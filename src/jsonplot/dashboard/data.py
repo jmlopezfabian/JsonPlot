@@ -267,8 +267,6 @@ def compute_kpi(kpi: Kpi, frame: pd.DataFrame) -> Any:
         return int(series.count() if kpi.agg == "count" else series.nunique())
     if not len(series):
         return None
-    if kpi.agg in ("min", "max") and isinstance(series.dtype, pd.CategoricalDtype):
-        series = series.astype(series.cat.categories.dtype)
     value = getattr(series, kpi.agg)()
     if pd.isna(value):  # std of a single row
         return None
@@ -289,9 +287,11 @@ def format_value(kpi: Kpi, value: Any) -> str:
         body = f"{size * 100:,.{1 if d is None else d}f}%"
     elif kpi.format == "compact" and size >= 999.5:
         for scale, unit in ((1e3, "k"), (1e6, "M"), (1e9, "B"), (1e12, "T")):
-            if size / scale < 999.95 or unit == "T":
+            places = 1 if d is None else d
+            # as it will be written: 999,960 is 1.0M with one decimal
+            if round(size / scale, places) < 1000 or unit == "T":
                 break
-        body = f"{size / scale:,.{1 if d is None else d}f}{unit}"
+        body = f"{size / scale:,.{places}f}{unit}"
     else:
         if d is None:
             d = 0 if float(value).is_integer() else 2
@@ -317,6 +317,8 @@ def compute_table(table: Table, frame: pd.DataFrame) -> pd.DataFrame:
     """The rows a table shows: sorted (missing values last), limited, and only
     the requested columns."""
     order = sort_spec(table, list(frame.columns))
+    # an index sharing a column's name would make the sort ambiguous
+    frame = frame.reset_index(drop=True)
     if order:
         frame = frame.sort_values(order[0], ascending=order[1], kind="stable")
     frame = frame.head(table.limit)

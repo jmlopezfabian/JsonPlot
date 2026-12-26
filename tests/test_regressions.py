@@ -139,3 +139,135 @@ def test_a_column_of_lists_is_described_and_refused():
     for spec in ({"viz_type": "bar", "x_axis": "tags", "y_axis": "n"},
                  {"viz_type": "scatter", "x_axis": "n", "y_axis": "n", "color": "tags"}):
         assert jp.validate(spec, df)
+
+
+# --------------------------------------------------------------------------
+# second review round
+# --------------------------------------------------------------------------
+
+
+def test_period_columns_are_dates():
+    days = pd.date_range("2024-01-01", periods=60)
+    df = pd.DataFrame({"p": days.to_period("D"), "v": range(60)})
+    y = {"field": "v", "aggregate": "sum"}
+    for x in ({"field": "p", "time_unit": "month"},
+              {"field": "p", "domain": ["2024-01-10", "2024-02-10"]}):
+        spec = {"viz_type": "line", "encoding": {"x": x, "y": y}}
+        assert jp.validate(spec, df) == []
+        assert jp.plot(spec, df, output="png")
+
+
+def test_the_rows_of_a_nested_column_can_be_counted():
+    df = pd.DataFrame({"k": ["a", "a", "b"], "tags": [["x"], ["y"], []]})
+    spec = {"viz_type": "bar", "encoding": {
+        "x": "k", "y": {"field": "tags", "aggregate": "count"}}}
+    assert jp.validate(spec, df) == []
+    assert list(jp.build_frame(spec, df)["y"]) == [2, 1]
+
+
+@pytest.mark.parametrize("viz", ["heatmap", "bar", "line"])
+def test_a_missing_value_in_a_nullable_column_draws(viz):
+    df = pd.DataFrame({"x": ["a", "b", "a", "b"], "k": ["n", "n", "s", "s"],
+                       "v": pd.array([1, 2, 3, None], dtype="Int64")})
+    measure = {"field": "v", "aggregate": "max"}
+    encoding = ({"x": "x", "y": "k", "color": measure} if viz == "heatmap"
+                else {"x": "x", "y": measure, "color": "k"})
+    spec = {"viz_type": viz, "encoding": encoding}
+    assert jp.validate(spec, df) == []
+    assert jp.plot(spec, df, output="png")
+
+
+def test_asking_for_bytes_writes_no_file(tmp_path):
+    df = pd.DataFrame({"k": ["a"], "v": [1]})
+    path = tmp_path / "chart.png"
+    spec = {"viz_type": "bar", "x_axis": "k", "y_axis": "v",
+            "output": {"path": str(path)}}
+    assert jp.plot(spec, df, output="base64")
+    assert not path.exists()
+    jp.plot(spec, df)
+    assert path.exists()
+
+
+def test_a_stacked_area_covers_only_its_facets_dates():
+    a, b = pd.date_range("2023-01-01", periods=3), pd.date_range("2024-01-01", periods=3)
+    df = pd.DataFrame([{"d": d, "f": f, "s": s, "v": 1}
+                       for f, days in (("a", a), ("b", b)) for d in days for s in "pq"])
+    fig = jp.plot({"viz_type": "area", "stacked": True, "encoding": {
+        "x": "d", "y": "v", "color": "s", "facet": "f"}}, df)
+    for ax, days in zip(fig.axes, (a, b)):
+        xs = ax.collections[0].get_paths()[0].vertices[:, 0]
+        assert xs.max() - xs.min() == (days[-1] - days[0]).days
+
+
+def test_a_bin_step_keeps_the_smallest_value():
+    df = pd.DataFrame({"p": [0.85, 0.85, 0.9, 1.0, 1.02, 1.1]})
+    x = {"field": "p", "bin": {"step": 0.05}}
+    fig = jp.plot({"viz_type": "hist", "encoding": {"x": x}}, df)
+    assert sum(patch.get_height() for patch in fig.axes[0].patches) == 6
+    pf = jp.build_frame({"viz_type": "bar", "encoding": {
+        "x": x, "y": {"aggregate": "count"}}}, df)
+    assert pf["y"].sum() == 6
+
+
+def test_bins_are_labelled_at_their_middle():
+    df = pd.DataFrame({"p": [0, 5, 15, 25]})
+    pf = jp.build_frame({"viz_type": "bar", "encoding": {
+        "x": {"field": "p", "bin": {"step": 10}}, "y": {"aggregate": "count"}}}, df)
+    assert list(pf["x"]) == [5, 15, 25]
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "seaborn"])
+def test_a_style_has_one_dash_in_every_facet(backend):
+    df = pd.DataFrame([{"x": x, "v": x, "f": f, "s": s}
+                       for f, styles in (("a", "pq"), ("b", "q")) for s in styles
+                       for x in (1, 2)])
+    fig = jp.plot({"viz_type": "line", "backend": backend, "encoding": {
+        "x": "x", "y": "v", "style": "s", "facet": "f"}}, df)
+    first, second = ([ln for ln in ax.lines if len(ln.get_xdata())] for ax in fig.axes[:2])
+    assert first[1]._dash_pattern == second[0]._dash_pattern
+    assert first[0]._dash_pattern != second[0]._dash_pattern
+
+
+@pytest.mark.parametrize("sort", ["-x", {"encoding": "x", "order": "descending"}])
+def test_a_vega_lite_horizontal_bar_sorts_by_its_measure(sort):
+    df = pd.DataFrame({"k": list("abc"), "v": [2, 3, 1]})
+    spec = {"mark": "bar", "encoding": {
+        "y": {"field": "k", "type": "nominal", "sort": sort},
+        "x": {"field": "v", "type": "quantitative"}}}
+    assert list(jp.build_frame(spec, df)["x"]) == ["b", "a", "c"]
+
+
+def test_a_vega_lite_horizontal_bar_sorts_by_its_category():
+    df = pd.DataFrame({"k": list("abc"), "v": [2, 3, 1]})
+    spec = {"mark": "bar", "encoding": {
+        "y": {"field": "k", "type": "nominal", "sort": "descending"},
+        "x": {"field": "v", "type": "quantitative"}}}
+    assert list(jp.build_frame(spec, df)["x"]) == ["c", "b", "a"]
+
+
+def test_a_date_filter_works_on_a_column_with_a_time_zone():
+    df = pd.DataFrame({"d": pd.date_range("2024-01-01", periods=4, tz="UTC"),
+                       "v": range(4)})
+    spec = {"viz_type": "line", "x_axis": "d", "y_axis": "v",
+            "filters": [{"field": "d", "op": "gte", "value": "2024-01-03"}]}
+    assert jp.validate(spec, df) == []
+    assert len(jp.build_frame(spec, df)) == 2
+
+
+def test_the_tool_definition_names_the_themes_and_palettes():
+    text = jp.tool_definition()["description"]
+    assert "`dark`" in text and "`safe3`" in text
+
+
+def test_large_bins_are_told_apart_on_the_axis():
+    df = pd.DataFrame({"p": [1_234_001, 1_234_002, 1_234_003.5]})
+    fig = jp.plot({"viz_type": "bar", "encoding": {
+        "x": {"field": "p", "bin": {"step": 1}}, "y": {"aggregate": "count"}}}, df)
+    labels = [t.get_text() for t in fig.axes[0].get_xticklabels()]
+    assert len(set(labels)) == len(labels) > 1
+    assert not any("e" in label for label in labels)
+
+
+def test_one_long_cell_does_not_fill_the_prompt():
+    df = pd.DataFrame({"note": ["x" * 50_000], "v": [1]})
+    assert len(jp.contract(df)) < len(jp.contract()) + 1000

@@ -89,7 +89,11 @@ def _data_errors(raw: dict, df: pd.DataFrame) -> list[SpecError]:
             continue
         kpi = _model(Kpi, item.get("kpi"))
         if kpi is not None:
-            errors += _kpi_errors(kpi, df, f"items[{i}].kpi")
+            # what was refused is already reported, and its default is not
+            # something the author wrote
+            refused = {k for k in ("agg", "field")
+                       if k in item["kpi"] and k not in kpi.model_fields_set}
+            errors += _kpi_errors(kpi, df, f"items[{i}].kpi", refused)
         table = _model(Table, item.get("table"))
         if table is not None:
             errors += _table_errors(table, df, f"items[{i}].table")
@@ -197,7 +201,8 @@ def _control_errors(control: Control, df: pd.DataFrame, path: str) -> list[SpecE
     return []
 
 
-def _kpi_errors(kpi: Kpi, df: pd.DataFrame, path: str) -> list[SpecError]:
+def _kpi_errors(kpi: Kpi, df: pd.DataFrame, path: str,
+                refused: set[str] = frozenset()) -> list[SpecError]:
     errors: list[SpecError] = []
     for i, f in enumerate(kpi.filters):
         errors += _column(f.field, df, f"{path}.filters[{i}].field")
@@ -209,6 +214,10 @@ def _kpi_errors(kpi: Kpi, df: pd.DataFrame, path: str) -> list[SpecError]:
                                     f"could not apply the filter: {exc}"))
 
     numeric = True
+    if refused:
+        if kpi.field is not None:
+            errors += _column(kpi.field, df, f"{path}.field")
+        return errors
     if kpi.field is None:
         if kpi.agg != "count":
             errors.append(SpecError(Code.MISSING_FIELD, f"{path}.field",

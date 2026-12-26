@@ -110,6 +110,10 @@ class _Files:
     def __init__(self, roots: Iterable[str | os.PathLike], max_bytes: int):
         self.roots: list[Path] = []
         for root in roots:
+            if not str(root).strip():
+                # Path("") is the working directory, which an unset variable in
+                # a client's configuration would otherwise open
+                raise ValueError("a root cannot be empty")
             resolved = Path(root).expanduser().resolve()
             if not resolved.is_dir():
                 raise ValueError(f"root is not a directory: {root}")
@@ -142,9 +146,12 @@ class _Files:
         if not inside:
             raise _Refused("PATH_OUTSIDE_ROOT", f"{raw!r} is outside the allowed directories",
                            hint=self._allowed_hint())
-        path, root = next((p for p in inside if p[0].exists()), inside[0])
+        try:
+            path, root = next((p for p in inside if p[0].exists()), inside[0])
+        except OSError:  # a name longer than the file system takes
+            raise _Refused("INVALID_PATH", "the path cannot be looked up") from None
 
-        if any(part.startswith(".") for part in path.relative_to(root).parts):
+        if _hidden(path, root):
             raise _Refused("HIDDEN_PATH", "hidden files and directories are not read")
         if directory:
             if not path.is_dir():
@@ -159,7 +166,7 @@ class _Files:
         except FileNotFoundError:
             raise _Refused("FILE_NOT_FOUND", f"no such file: {raw!r}",
                            hint="use list_data to see what is available",
-                           did_you_mean=self._similar(path)) from None
+                           did_you_mean=self._similar(path, given)) from None
         except OSError:
             raise _Refused("DATA_UNREADABLE", f"cannot access {raw!r}") from None
         if not stat.S_ISREG(info.st_mode):
@@ -206,9 +213,13 @@ class _Files:
                     if name.startswith(".") or Path(name).suffix.lower() not in EXTENSIONS:
                         continue
                     entry = Path(here) / name
-                    try:  # a symlink pointing out of the roots is left out
+                    try:  # only what `resolve` would accept: a symlink counts
+                        # as the file it leads to
                         real = entry.resolve()
-                        if not self._root_of(real) or not real.is_file() or entry in seen:
+                        root = self._root_of(real)
+                        if (root is None or _hidden(real, root) or entry in seen
+                                or real.suffix.lower() not in EXTENSIONS
+                                or not real.is_file()):
                             continue
                         size = real.stat().st_size
                     except (OSError, RuntimeError):
@@ -230,18 +241,27 @@ class _Files:
         return out
 
     def _root_of(self, path: Path) -> Path | None:
-        return next((r for r in self.roots if path.is_relative_to(r)), None)
+        """The innermost root holding `path`: allowing a hidden directory inside
+        another root is a decision about that directory."""
+        holding = [r for r in self.roots if path.is_relative_to(r)]
+        return max(holding, key=lambda r: len(r.parts), default=None)
 
     def _allowed_hint(self) -> str:
         return "allowed directories: " + ", ".join(str(r) for r in self.roots)
 
-    def _similar(self, path: Path) -> list[str]:
+    def _similar(self, path: Path, given: Path) -> list[str]:
+        """Files of the same folder, spelled the way the caller spelled it."""
         try:
             names = [p.name for p in path.parent.iterdir()
                      if p.suffix.lower() in EXTENSIONS and not p.name.startswith(".")]
         except OSError:
             return []
-        return close_matches(path.name, names[:_MAX_SCANNED])
+        return [str(given.parent / name)
+                for name in close_matches(path.name, names[:_MAX_SCANNED])]
+
+
+def _hidden(path: Path, root: Path) -> bool:
+    return any(part.startswith(".") for part in path.relative_to(root).parts)
 
 
 def _check_parquet_size(path: Path) -> None:
@@ -348,9 +368,19 @@ def _describe(df: pd.DataFrame) -> dict:
 # --------------------------------------------------------------------------
 
 
+def _strict(value: Any) -> Any:
+    """JSON has no infinity: such numbers go out as text."""
+    if isinstance(value, dict):
+        return {k: _strict(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strict(v) for v in value]
+    return str(value) if isinstance(value, float) and not math.isfinite(value) else value
+
+
 def _text(payload: Any) -> TextContent:
     if not isinstance(payload, str):
-        payload = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
+        payload = json.dumps(_strict(payload), ensure_ascii=False, indent=2,
+                             default=str, allow_nan=False)
     return TextContent(type="text", text=payload)
 
 
@@ -371,7 +401,7 @@ def create_server(
     max_file_bytes: int = int(DEFAULT_MAX_FILE_MB * 1024 * 1024),
 ) -> MCPServer:
     """The server, not yet running. `roots` defaults to the working directory."""
-    files = _Files(roots or [Path.cwd()], max_file_bytes)
+    files = _Files([Path.cwd()] if roots is None else roots, max_file_bytes)
     # the SDK runs these tools on worker threads; matplotlib's rcParams and
     # pyplot's registry are global, and one load at a time also bounds memory
     lock = threading.Lock()
@@ -431,7 +461,10 @@ def create_server(
         """
         def work() -> CallToolResult:
             df = files.load(path) if path else None
-            doc = briefing.contract(df)
+            doc = briefing.contract(df if df is None else df.iloc[:, :_MAX_COLUMNS])
+            if df is not None and df.shape[1] > _MAX_COLUMNS:
+                doc += (f"\n\nThe file has {df.shape[1] - _MAX_COLUMNS} more columns, "
+                        "not described here.")
             return _result(_text(
                 doc + "\n\n## On this server\n\nDo not set `output.path`: nothing "
                 "is written to disk, and `render_chart` returns a PNG whatever "

@@ -37,7 +37,8 @@ All notable changes to `jsonplot` are listed here. The format follows
   option the chosen chart cannot honour. A contract that validated on 0.1 may
   not on 0.2.
 - `spec.models.VizType` is gone: chart types are checked against the registry.
-
+- The oldest versions supported are pandas 2.2.2, matplotlib 3.9 and, for the
+  extra, Streamlit 1.40. The ones before were allowed but did not work.
 - The version is read from `jsonplot.__version__`.
 - The source distribution holds only the library, the README, the changelog and
   the licence.

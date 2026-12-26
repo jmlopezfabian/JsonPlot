@@ -73,7 +73,34 @@ jobs:
           spec = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue"}
           assert jp.validate(spec, df) == []
           jp.plot(spec, df).savefig("/dev/null", format="png")
+          import jsonplot.agent
           PY
+          cd "$RUNNER_TEMP"
+          echo '{"viz_type": "bar", "x_axis": "k", "y_axis": "v"}' > spec.json
+          printf 'k,v\na,1\nb,2\n' > data.csv
+          core/bin/jsonplot types
+          core/bin/jsonplot render spec.json data.csv -o chart.png
+
+  # The matrix runs the locked, recent versions. This runs the oldest ones the
+  # metadata accepts, which are what a user with an old pin gets.
+  lowest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - name: Install the lowest versions declared
+        run: |
+          uv venv "$RUNNER_TEMP/lowest"
+          uv pip install --python "$RUNNER_TEMP/lowest" --resolution lowest-direct \
+            ".[seaborn,streamlit,mcp]" "pytest>=8.0"
+
+      - name: Test
+        run: '"$RUNNER_TEMP/lowest/bin/python" -m pytest -q tests'
 
   lint:
     runs-on: ubuntu-latest

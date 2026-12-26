@@ -10,12 +10,11 @@ plotting code, and gets the picture back in the conversation.
 From a checkout of the repository:
 
 ```bash
-uv tool install ".[mcp]"                  # puts jsonplot-mcp on your PATH
-uv tool install ".[mcp]" --with pyarrow   # the same, able to read Parquet
+uv tool install ".[mcp]"   # puts jsonplot-mcp on your PATH
 ```
 
-With pip, `pip install ".[mcp]"`; add `pyarrow` for Parquet and `seaborn` for
-that backend. The server needs version 2.1 or later of the
+With pip, `pip install ".[mcp]"`. Parquet support comes with it; add `seaborn`
+for that backend. The server needs version 2.1 or later of the
 [`mcp` Python SDK](https://github.com/modelcontextprotocol/python-sdk).
 
 ## Claude Code
@@ -114,5 +113,5 @@ The limits of that protection:
 - The size limit is on the file, not on the memory needed to load it, and there
   is no time limit on a call. Parquet files are also limited to 20 million
   declared values.
-- A text column is read as dates when its first 200 values are all ISO 8601;
-  later values that are not dates then count as missing.
+- A text column is read as dates only when every value in it is ISO 8601; one
+  that is not leaves the whole column as text.

@@ -36,6 +36,8 @@ ErrorMode = Literal["show", "raise", "silent"]
 _EMPTY = "No data for this selection."
 _CONTROLS_PER_ROW = 4
 _ALL = "(all)"
+#: `st.metric` reads markdown in its value from 1.53 on; before, it is plain text.
+_METRIC_MARKDOWN = tuple(int(p) for p in st.__version__.split(".")[:2]) >= (1, 53)
 
 
 def st_dashboard(
@@ -97,7 +99,10 @@ def st_dashboard(
 def escape(text: str) -> str:
     """`text` shown literally by a Streamlit element that reads markdown (and
     would otherwise typeset `$...$` as LaTeX)."""
-    return re.sub(r"([\\`*_\[\]~$:<>|])", r"\\\1", text)
+    text = re.sub(r"([\\`*_\[\]~$:<>|])", r"\\\1", text)
+    # and what only means something at the start of a line: headings, lists, rules
+    text = re.sub(r"(?m)^(\s*)(#|[-+](?=\s|$)|-(?=-)|=)", r"\1\\\2", text)
+    return re.sub(r"(?m)^(\s*\d+)([.)])(?=\s|$)", r"\1\\\2", text)
 
 
 def _markdown(text: str) -> str:
@@ -151,8 +156,10 @@ def _controls(dashboard: Dashboard, domains: list, key: str, target: Any) -> dic
 
 
 def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
-    """One control. A default is passed only while the widget has no state, and
-    state the data no longer supports is dropped first."""
+    """One control. Its default is written to the session state while there is
+    none, and never passed as an argument: older versions of Streamlit take a
+    widget whose arguments change for a new one, and start it over. State the
+    data no longer supports is dropped first."""
     label = escape(control.label or control.field)
     default, _ = data.normalize_value(control, domain, control.default, "default")
     fresh = key not in st.session_state
@@ -163,9 +170,9 @@ def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
                     if data.match_option(v, domain.options)[0]]
             if len(kept) != len(st.session_state[key]):
                 st.session_state[key] = kept
-        kwargs = {"default": default} if fresh else {}
-        return slot.multiselect(label, domain.options, key=key, placeholder="All",
-                                **kwargs)
+        if fresh:
+            st.session_state[key] = default
+        return slot.multiselect(label, domain.options, key=key, placeholder="All")
 
     if control.type == "select":
         options = [None, *domain.options]
@@ -173,14 +180,15 @@ def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
                 and not data.match_option(st.session_state[key], domain.options)[0]:
             del st.session_state[key]
             fresh = True
-        kwargs = {"index": 0 if default is None else options.index(default)} if fresh else {}
+        if fresh:
+            st.session_state[key] = default
         return slot.selectbox(label, options, key=key,
-                              format_func=lambda v: _ALL if v is None else str(v),
-                              **kwargs)
+                              format_func=lambda v: _ALL if v is None else str(v))
 
     if control.type == "search":
-        kwargs = {"value": default} if fresh else {}
-        return slot.text_input(label, key=key, **kwargs)
+        if fresh:
+            st.session_state[key] = default
+        return slot.text_input(label, key=key)
 
     if control.type == "date_range":
         return _date_range(slot, label, domain, default, key, fresh)
@@ -188,15 +196,37 @@ def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
     return _slider(slot, label, domain, default, key, fresh)
 
 
+def _outgrown(key: str, domain: data.Domain) -> bool:
+    """Whether the control spanned all the data, and the data now spans more. A
+    range nobody narrowed must not start hiding the new rows."""
+    memory = f"{key}:domain"
+    before = st.session_state.get(memory)
+    now = (domain.low, domain.high)
+    st.session_state[memory] = now
+    state = st.session_state.get(key)
+    if before is None or before == now or state is None:
+        return False
+    if len(state) == 2 and state[0] <= before[0] and state[1] >= before[1]:
+        return True
+    # new limits make it a new widget to Streamlit, which would start over:
+    # writing the choice back carries it across
+    st.session_state[key] = state
+    return False
+
+
 def _date_range(slot, label, domain, default, key, fresh) -> tuple:
+    outgrown = _outgrown(key, domain)
     if not fresh:
         state = st.session_state[key]
-        if any(not domain.low <= d <= domain.high for d in state):
+        if outgrown or any(not domain.low <= d <= domain.high for d in state):
             del st.session_state[key]
             fresh = True
-    kwargs = {"value": default or (domain.low, domain.high)} if fresh else {}
+    if outgrown:
+        default = None
+    if fresh:
+        st.session_state[key] = default or (domain.low, domain.high)
     picked = slot.date_input(label, key=key, min_value=domain.low,
-                             max_value=domain.high, **kwargs)
+                             max_value=domain.high)
     picked = (picked,) if isinstance(picked, dt.date) else tuple(picked)
     # halfway through picking, keep showing the last complete range
     memory = f"{key}:last"
@@ -213,19 +243,21 @@ def _slider(slot, label, domain, default, key, fresh) -> tuple:
         slot.caption(f"{label}: {low:g}")
         return (low, high)
     step = 1 if domain.integer else (high - low) / 1000
+    outgrown = _outgrown(key, domain)
     if not fresh:
         a, b = st.session_state[key]
-        if a < low or b > high:
+        if outgrown or a < low or b > high:
             del st.session_state[key]
             fresh = True
+    if outgrown:
+        default = (low, high)
     cast = int if domain.integer else float
-    kwargs = {}
     if fresh:
         a, b = default
         if domain.integer:
             a, b = math.floor(a), math.ceil(b)
-        kwargs = {"value": (cast(a), cast(b))}
-    a, b = slot.slider(label, min_value=low, max_value=high, step=step, key=key, **kwargs)
+        st.session_state[key] = (cast(a), cast(b))
+    a, b = slot.slider(label, min_value=low, max_value=high, step=step, key=key)
     # a handle returned to the end must count as the end despite float steps
     if a - low < step / 2:
         a = low
@@ -259,7 +291,8 @@ def _tile(slot: Any, item: Item, frame: pd.DataFrame | None) -> None:
         # the frame already carries the KPI's filters
         value = data.compute_kpi(kpi.model_copy(update={"filters": []}), frame)
         label = kpi.label or (f"{kpi.agg}({kpi.field})" if kpi.field else kpi.agg)
-        slot.metric(escape(label), escape(data.format_value(kpi, value)))
+        text = data.format_value(kpi, value)
+        slot.metric(escape(label), escape(text) if _METRIC_MARKDOWN else text)
         if value is None:
             slot.caption(_EMPTY if frame.empty else "Not enough values to compute it.")
     else:

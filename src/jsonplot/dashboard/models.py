@@ -79,7 +79,7 @@ class Item(_Strict):
     chart: dict[str, Any] | None = None
     table: Table | None = None
     text: str | None = None
-    width: int = Field(default=1, ge=1, description="Grid columns this item spans.")
+    width: int = Field(default=1, ge=1, strict=True, description="Grid columns this item spans.")
     ignores: list[str] = Field(
         default_factory=list, description="Control fields this item does not follow.")
 
@@ -95,5 +95,5 @@ class Dashboard(_Strict):
     title: str | None = None
     description: str | None = None
     controls: list[Control] = Field(default_factory=list)
-    columns: int = Field(default=1, ge=1, le=MAX_COLUMNS)
+    columns: int = Field(default=1, ge=1, le=MAX_COLUMNS, strict=True)
     items: list[Item] = Field(min_length=1)
