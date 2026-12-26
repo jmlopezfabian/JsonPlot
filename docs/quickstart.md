@@ -107,13 +107,14 @@ if errors:
     # COLUMN_NOT_FOUND encoding.y.field ['revenue']
 ```
 
-`validate` returns a list, not just the first problem, and works in two steps.
-First the contract's shape: unknown keys, values that are not allowed. Once that
-is right, its columns, their types, and the options the chart cannot honour
-(`stacked` on a line, a log scale over zeros, a theme that does not exist).
-Nothing in a contract is silently ignored. With no DataFrame it checks the
-shape and only some of the options, so an empty list does not yet mean the chart
-can be drawn: pass the data before you draw. See [Errors](errors.md).
+`validate` returns a list, not just the first problem: unknown keys, values that
+are not allowed, missing columns, types that do not match, and options the chart
+cannot honour (`stacked` on a line, a log scale over zeros, a theme that does not
+exist). An error that may only follow from another in the list waits for the next
+call: rows that repeat are not reported while the `agg` itself is wrong.
+Nothing in a contract is silently ignored. With no DataFrame it cannot
+check columns, types or values, so an empty list does not yet mean the chart can
+be drawn: pass the data before you draw. See [Errors](errors.md).
 
 ## Go further
 

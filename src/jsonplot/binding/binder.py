@@ -106,13 +106,19 @@ class BoundSpec:
 # --------------------------------------------------------------------------
 
 
+def check_without_data(spec: Spec) -> list[SpecError]:
+    """What can be judged from the contract alone."""
+    errors = check_options(spec)
+    _check_channel_set(spec, CAPABILITIES[spec.viz_type], errors)
+    return errors
+
+
 def bind(spec: Spec, df: pd.DataFrame) -> tuple[BoundSpec | None, list[SpecError]]:
     """Spec × DataFrame -> BoundSpec. Collects every error it finds."""
-    errors = check_options(spec)
+    errors = check_without_data(spec)
     cap = CAPABILITIES[spec.viz_type]
     columns = list(df.columns)
 
-    _check_channel_set(spec, cap, errors)
     # after the filters: a period matches any date inside it, its first day does not
     frame = ops.periods_to_dates(_apply_filters(spec, df, columns, errors))
 
@@ -120,7 +126,7 @@ def bind(spec: Spec, df: pd.DataFrame) -> tuple[BoundSpec | None, list[SpecError
     for role, ch in spec.encoding.items():
         if role == "y" and counts_rows(spec):
             if ch.field is not None and ch.field not in columns:
-                errors.append(_column_error(ch.field, columns, "encoding.y.field"))
+                errors.append(column_error(ch.field, columns, "encoding.y.field"))
             continue  # the histogram already draws it
         if role not in cap.channels:
             continue  # already reported as CHANNEL_NOT_SUPPORTED
@@ -179,7 +185,7 @@ def _apply_filters(spec: Spec, df: pd.DataFrame, columns, errors) -> pd.DataFram
     usable = []
     for i, f in enumerate(spec.data.filters):
         if f.field not in columns:
-            errors.append(_column_error(f.field, columns, f"data.filters[{i}].field"))
+            errors.append(column_error(f.field, columns, f"data.filters[{i}].field"))
         else:
             usable.append(f)
     if not usable:
@@ -220,7 +226,7 @@ def _bind_channel(role, ch: Channel, frame, columns, cap, errors) -> BoundChanne
                             scale=ch.scale)
 
     if ch.field not in columns:
-        errors.append(_column_error(ch.field, columns, f"encoding.{role}.field"))
+        errors.append(column_error(ch.field, columns, f"encoding.{role}.field"))
         return None
 
     series = frame[ch.field]
@@ -773,7 +779,7 @@ def _check_limit(spec: Spec, cap: Capability, channels, errors) -> None:
         ))
 
 
-def _column_error(name: str, columns, path: str) -> SpecError:
+def column_error(name: str, columns, path: str) -> SpecError:
     return SpecError(
         Code.COLUMN_NOT_FOUND, path,
         f"column {name!r} is not in the DataFrame",

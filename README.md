@@ -161,7 +161,7 @@ A contract that merely passes `jp.validate`, whatever it draws:
 
 | model | bare | vega_lite | briefing | briefing+repair |
 | --- | ---: | ---: | ---: | ---: |
-| `qwen2.5:7b-instruct` | 51/144 | 43/144 | 98/144 | 122/144 |
+| `qwen2.5:7b-instruct` | 51/144 | 43/144 | 98/144 | 123/144 |
 | `gemma4:e4b` | 36/144 | 4/144 | 115/144 | 134/144 |
 | `llama3.2:3b` | 0/144 | 0/144 | 107/144 | 113/144 |
 
@@ -171,7 +171,7 @@ contract; `briefing+repair` sends the validator's errors back once.
 
 Read the two tables together. The briefing is worth about as much as it looks on
 the second one and rather less on the first, and the repair round is where they
-come apart: for qwen it buys twenty-four contracts that validate and ten that
+come apart: for qwen it buys twenty-five contracts that validate and ten that
 are right, for gemma nineteen that validate and two fewer that are right. Most
 of what a repair loop fixes is a contract that still draws the wrong chart,
 because a loop that retries until the validator is happy is optimizing for the

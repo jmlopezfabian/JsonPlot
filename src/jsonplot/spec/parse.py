@@ -6,6 +6,7 @@ Never raises on an invalid contract: it returns the full list.
 
 from __future__ import annotations
 
+import copy
 import json
 import types
 import typing
@@ -63,6 +64,50 @@ def parse_spec(raw: Any) -> tuple[Spec | None, list[SpecError]]:
 
     unavailable = _unavailable(spec)
     return (None, [unavailable]) if unavailable else (spec, [])
+
+
+def canonical_dict(raw: Any) -> dict | None:
+    """The contract in the canonical spelling, not validated. None if it is not
+    an object at all."""
+    if isinstance(raw, Spec):
+        return raw.model_dump(exclude_none=True)
+    if isinstance(raw, (str, bytes)):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+    return dialects.normalize(raw) if isinstance(raw, dict) else None
+
+
+def salvage(canonical: dict) -> Spec | None:
+    """The contract without the parts the schema refuses.
+
+    For finding what else is wrong, never for drawing. None when what is left
+    cannot be a contract: no `viz_type`, or no `encoding`.
+    """
+    rest, _ = _refuse_bare_aggregates(copy.deepcopy(canonical))
+    while True:
+        try:
+            return Spec.model_validate(rest)
+        except ValidationError as exc:
+            # one at a time: removing an item from a list renumbers the others
+            if not _remove(rest, exc.errors()[0]["loc"]):
+                return None
+
+
+def _remove(tree: Any, loc: tuple) -> bool:
+    """Delete the deepest part of `loc` that was written. False if none was."""
+    parent = key = None
+    for part in loc:
+        written = (part in tree if isinstance(tree, dict)
+                   else isinstance(tree, list) and isinstance(part, int) and part < len(tree))
+        if not written:
+            break
+        parent, key, tree = tree, part, tree[part]
+    if parent is None:
+        return False
+    del parent[key]
+    return True
 
 
 def _refuse_bare_aggregates(canonical: dict) -> tuple[dict, list[SpecError]]:

@@ -19,9 +19,9 @@ from .parse import chart_errors, load, parse_dashboard, shape_errors
 def validate_dashboard(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
     """The errors in the contract, without drawing anything.
 
-    One broken tile does not hide the mistakes in the others. Within a
-    chart, the shape is checked first and the rest once the shape is right.
-    Without `df` only the shape and some chart options are checked. With it,
+    One broken tile does not hide the mistakes in the others. An error
+    that may only follow from another is left out until that one is fixed.
+    Without `df` columns, types and values are not checked. With it,
     columns, control defaults, KPIs, tables and every chart contract are
     checked against the data.
     """

@@ -10,10 +10,10 @@ from typing import Any
 
 import pandas as pd
 
-from .binding.binder import BoundSpec, bind
+from .binding.binder import BoundSpec, bind, check_without_data
 from .binding.dtypes import describe_column
 from .binding.errors import SpecError, SpecErrorGroup
-from .binding.options import check_options
+from .binding.partial import further_errors
 from .render.driver import close, export, render
 from .render.registry import available
 from .spec.models import Output, Spec
@@ -56,16 +56,16 @@ def validate(spec: Any, df: pd.DataFrame | None = None) -> list[SpecError]:
     """Check the contract without drawing anything.
 
     Returns a list of errors rather than the first one: an agent repairs better
-    when it sees them together. The shape is checked first, and the options,
-    columns and types once the shape is right. Without `df` only the shape and
-    some of the options are checked, so an empty list does not yet mean the
-    chart can be drawn.
+    when it sees them together. When part of the contract is refused, the rest is
+    still checked, and what may only follow from the refused part is left for
+    the next call. Without `df` columns, types and values are not checked, so an
+    empty list does not yet mean the chart can be drawn.
     """
     parsed, errors = parse_spec(spec)
     if errors or parsed is None:
-        return errors
+        return errors + further_errors(spec, errors, df)
     if df is None:
-        return check_options(parsed)
+        return check_without_data(parsed)
     _, bind_errors = bind(parsed, df)
     return bind_errors
 
@@ -92,7 +92,7 @@ def resolve(spec: Any, df: pd.DataFrame) -> BoundSpec:
     """Normalize, validate and bind. Raises `SpecErrorGroup` on failure."""
     parsed, errors = parse_spec(spec)
     if errors or parsed is None:
-        raise SpecErrorGroup(errors)
+        raise SpecErrorGroup(errors + further_errors(spec, errors, df))
     bound, errors = bind(parsed, df)
     if errors or bound is None:
         raise SpecErrorGroup(errors)
@@ -118,6 +118,8 @@ def inspect(spec: Any, df: pd.DataFrame) -> dict:
     normalized spec, the errors, and a sample of the plot frame.
     """
     parsed, errors = parse_spec(spec)
+    if parsed is None:
+        errors = errors + further_errors(spec, errors, df)
     report: dict = {
         "valid": False,
         "canonical": parsed.model_dump(exclude_none=True) if parsed else None,

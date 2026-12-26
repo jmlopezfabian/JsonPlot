@@ -158,7 +158,7 @@ uv run evals --live          # ask qwen2.5:7b-instruct again
 | columns + a sentence naming the flat keys | 28 / 144 | 51 / 144 |
 | columns + "write me Vega-Lite", translated by the dialect | 39 / 144 | 43 / 144 |
 | columns + the generated contract | 79 / 144 | 98 / 144 |
-| …plus one repair round | 89 / 144 | 122 / 144 |
+| …plus one repair round | 89 / 144 | 123 / 144 |
 
 A contract that validates is not yet the chart that was asked for: the eval
 compares the plot frame — chart type, columns per role, aggregation, rows — to a
