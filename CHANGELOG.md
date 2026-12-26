@@ -4,7 +4,7 @@ All notable changes to `jsonplot` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-26
 
 ### Added
 
@@ -60,5 +60,5 @@ All notable changes to `jsonplot` are listed here. The format follows
 First tagged release: a JSON contract and a `DataFrame` go in, a matplotlib or
 seaborn figure comes out.
 
-[0.2.0]: https://github.com/jmlopezfabian/JsonPlot/compare/v0.1.0...HEAD
+[0.2.0]: https://github.com/jmlopezfabian/JsonPlot/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jmlopezfabian/JsonPlot/releases/tag/v0.1.0

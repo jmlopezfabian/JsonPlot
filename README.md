@@ -50,9 +50,7 @@ pip install jsonplot                       # matplotlib only
 pip install "jsonplot[seaborn,streamlit]"  # with the optional extras
 ```
 
-Until 0.2.0 is on PyPI, use
-`pip install "jsonplot[seaborn,streamlit] @ git+https://github.com/jmlopezfabian/JsonPlot"`.
-From a clone of the repository, `uv sync` installs everything the tests need.
+Add `mcp` for the [MCP server](#mcp-server). From a clone of the repository, `uv sync` installs everything the tests need.
 
 ## Three dialects
 
@@ -266,7 +264,7 @@ Any MCP client can chart local CSV, Parquet and JSON files, inside the
 directories you allow:
 
 ```bash
-uv tool install ".[mcp]"
+uv tool install "jsonplot[mcp]"
 claude mcp add jsonplot -- jsonplot-mcp --root /absolute/path/to/data
 ```
 
