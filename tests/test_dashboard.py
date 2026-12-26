@@ -556,3 +556,32 @@ def test_text_is_not_read_as_a_block(text, shown):
     (999_600, 0, "1M"), (999_960, 3, "999.960k"), (999_960, 1, "1.0M"), (1500, None, "1.5k")])
 def test_a_compact_number_picks_its_unit_after_rounding(value, decimals, text):
     assert format_value(Kpi(agg="count", format="compact", decimals=decimals), value) == text
+
+
+def test_an_end_left_at_the_limit_follows_the_data():
+    spec = board({"kpi": {"agg": "count"}},
+                 controls=[{"field": "units", "type": "number_range"}])
+    at = run(spec, extra="if not st.session_state.get('grown'):\n"
+                         "    df = df[df.units < 20]")
+    at.slider[0].set_range(5, 19).run()
+    at.session_state["grown"] = True
+    at.run()
+    assert at.slider[0].value == (5, 39)
+
+
+def test_a_float_handle_a_hair_short_of_the_end_follows_the_data():
+    spec = board({"kpi": {"agg": "count"}},
+                 controls=[{"field": "w", "type": "number_range"}])
+    grow = ("df['w'] = df.units + 0.13\n"
+            "if not st.session_state.get('grown'):\n    df = df[df.units < 20]")
+    at = run(spec, extra=grow)
+    at.slider[0].set_range(5.0, 19.1299999).run()
+    at.session_state["grown"] = True
+    at.run()
+    assert at.slider[0].value == (5.0, 39.13)
+
+
+def test_a_select_with_no_choice_reads_all():
+    at = run(board({"kpi": {"agg": "count"}},
+                   controls=[{"field": "region", "type": "select"}]))
+    assert at.selectbox[0].proto.placeholder == "(all)"

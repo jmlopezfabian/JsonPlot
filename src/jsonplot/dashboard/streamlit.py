@@ -182,7 +182,8 @@ def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
             fresh = True
         if fresh:
             st.session_state[key] = default
-        return slot.selectbox(label, options, key=key,
+        # a state of None is drawn as the placeholder, not as the first option
+        return slot.selectbox(label, options, key=key, placeholder=_ALL,
                               format_func=lambda v: _ALL if v is None else str(v))
 
     if control.type == "search":
@@ -196,33 +197,31 @@ def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
     return _slider(slot, label, domain, default, key, fresh)
 
 
-def _outgrown(key: str, domain: data.Domain) -> bool:
-    """Whether the control spanned all the data, and the data now spans more. A
-    range nobody narrowed must not start hiding the new rows."""
+def _follow(key: str, domain: data.Domain, slack: Any) -> None:
+    """Carry a range across a change in the data. An end left at the limit means
+    "no limit", so it moves with the data; an end the viewer chose stays."""
     memory = f"{key}:domain"
     before = st.session_state.get(memory)
-    now = (domain.low, domain.high)
-    st.session_state[memory] = now
+    st.session_state[memory] = (domain.low, domain.high)
     state = st.session_state.get(key)
-    if before is None or before == now or state is None:
-        return False
-    if len(state) == 2 and state[0] <= before[0] and state[1] >= before[1]:
-        return True
-    # new limits make it a new widget to Streamlit, which would start over:
-    # writing the choice back carries it across
+    if before is None or before == (domain.low, domain.high) or not state:
+        return
+    if len(state) == 2:
+        state = (domain.low if state[0] <= before[0] + slack else state[0],
+                 domain.high if state[1] >= before[1] - slack else state[1])
+    # written back even when equal: new limits make it a new widget to
+    # Streamlit, which would start over
     st.session_state[key] = state
-    return False
 
 
 def _date_range(slot, label, domain, default, key, fresh) -> tuple:
-    outgrown = _outgrown(key, domain)
+    _follow(key, domain, dt.timedelta(0))
     if not fresh:
         state = st.session_state[key]
-        if outgrown or any(not domain.low <= d <= domain.high for d in state):
+        if (any(not domain.low <= d <= domain.high for d in state)
+                or list(state) != sorted(state)):
             del st.session_state[key]
             fresh = True
-    if outgrown:
-        default = None
     if fresh:
         st.session_state[key] = default or (domain.low, domain.high)
     picked = slot.date_input(label, key=key, min_value=domain.low,
@@ -243,14 +242,13 @@ def _slider(slot, label, domain, default, key, fresh) -> tuple:
         slot.caption(f"{label}: {low:g}")
         return (low, high)
     step = 1 if domain.integer else (high - low) / 1000
-    outgrown = _outgrown(key, domain)
+    # a float handle returned to the end can stop a hair short of it
+    _follow(key, domain, 0 if domain.integer else step / 2)
     if not fresh:
         a, b = st.session_state[key]
-        if outgrown or a < low or b > high:
+        if not low <= a <= b <= high:
             del st.session_state[key]
             fresh = True
-    if outgrown:
-        default = (low, high)
     cast = int if domain.integer else float
     if fresh:
         a, b = default
