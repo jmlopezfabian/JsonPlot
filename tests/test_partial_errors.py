@@ -142,6 +142,7 @@ def test_the_right_parts_are_not_blamed(name, df):
     ({"viz_type": "line", "encoding": {"x": "date", "y": {"field": "revenue",
                                                           "aggregate": "sum"}},
       "data": {"limit": 5}, "output": {"sort": "-x"}}, "output.sort"),
+    ({"viz_type": "hist", "x_axis": "revenue", "y_axis": "revenue", "aggr": "count"}, "aggr"),
 ])
 def test_what_a_misplaced_key_leaves_missing_is_not_reported(spec, refused, df):
     assert found(spec, df) == [("UNKNOWN_FIELD", refused)]
@@ -166,6 +167,16 @@ def test_salvage_removes_every_refused_part_and_nothing_else():
     assert (spec.encoding.x.field, spec.encoding.y.field) == ("a", "b") or spec.encoding.y is None
     assert spec.style.theme == "dark"
     assert salvage({"encoding": {}}) is None
+
+
+def test_an_unrelated_refusal_hides_neither_a_column_nor_the_colours(df):
+    spec = {"viz_type": "hist", "dpi": "x", "encoding": {
+        "x": "revenue", "y": {"field": "nope", "aggregate": "count"}}}
+    assert found(spec, df) == [("INVALID_VALUE", "output.dpi"),
+                               ("COLUMN_NOT_FOUND", "encoding.y.field")]
+    spec = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+            "color_by": "date", "dpi": "x"}
+    assert ("CARDINALITY_TOO_HIGH", "encoding.color.field") in found(spec, df)
 
 
 def test_one_object_used_twice_is_two_mistakes(df):

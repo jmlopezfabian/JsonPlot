@@ -28,7 +28,8 @@ _NAMES = frozenset({"style.theme", "style.palette"})
 #: Judged by that and the chart type, when no data is involved.
 _FLAGS = frozenset({"style.stacked", "style.orientation", "style.annotate", "style.figsize"})
 #: About one channel and the type of its column, not the rows that get drawn.
-_OF_A_CHANNEL = frozenset({Code.TYPE_MISMATCH, Code.AGGREGATE_INVALID})
+_OF_A_CHANNEL = frozenset({Code.TYPE_MISMATCH, Code.AGGREGATE_INVALID,
+                           Code.CHANNEL_NOT_SUPPORTED})
 
 
 def further_errors(raw: Any, refused: list[SpecError],
@@ -42,8 +43,11 @@ def further_errors(raw: Any, refused: list[SpecError],
     if spec is not None:
         without_data = check_without_data(spec)
         found = without_data if df is None else bind(spec, df)[1]
+        # those of `data` and `layers` are above, numbered as they were written
         out += [e for e in found
-                if e.code != Code.COLUMN_NOT_FOUND and _stands(e, refused, without_data)]
+                if (e.path.startswith("encoding.") and e not in out
+                    if e.code == Code.COLUMN_NOT_FOUND
+                    else _stands(e, refused, without_data))]
     known = {(e.code, e.path) for e in refused}
     return [e for e in out if (e.code, e.path) not in known]
 
@@ -75,7 +79,8 @@ def _stands(error: SpecError, refused: list[SpecError],
         return False  # another chart may well accept it
     if path in _FLAGS and error in without_data:
         return True
-    if error.code == Code.CHANNEL_NOT_SUPPORTED:
+    # a histogram takes a `y` that counts, and the `count` may be what was refused
+    if error.code == Code.CHANNEL_NOT_SUPPORTED and path != "encoding.y":
         return True
     # losing an item of a list renumbers the others, and an item that lost its
     # `axis` is judged on the wrong one
@@ -89,7 +94,8 @@ def _stands(error: SpecError, refused: list[SpecError],
         return False
     if all(_within(p, "style") or _within(p, "output") for p in paths):
         # nothing about the data was refused; only the palette bears on it
-        return error.code != Code.CARDINALITY_TOO_HIGH or path != "encoding.color.field"
+        return (error.code != Code.CARDINALITY_TOO_HIGH or path != "encoding.color.field"
+                or not {"style", "style.palette"} & set(paths))
     if error.code == Code.MISSING_CHANNEL:
         return not unknown
     if error.code not in _OF_A_CHANNEL or any(_within(p, "data") for p in paths):
