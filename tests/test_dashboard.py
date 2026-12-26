@@ -585,3 +585,14 @@ def test_a_select_with_no_choice_reads_all():
     at = run(board({"kpi": {"agg": "count"}},
                    controls=[{"field": "region", "type": "select"}]))
     assert at.selectbox[0].proto.placeholder == "(all)"
+
+
+def test_a_narrow_choice_survives_data_a_thousand_times_wider():
+    spec = board({"kpi": {"agg": "count"}},
+                 controls=[{"field": "w", "type": "number_range"}])
+    at = run(spec, extra="df['w'] = df.units / 39.0\n"
+                         "if st.session_state.get('grown'):\n    df.loc[0, 'w'] = 10000.0")
+    at.slider[0].set_range(0.3, 0.6).run()
+    at.session_state["grown"] = True
+    at.run()
+    assert at.slider[0].value == (0.3, 0.6)

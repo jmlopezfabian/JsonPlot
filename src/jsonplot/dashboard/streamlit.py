@@ -197,7 +197,7 @@ def _widget(slot: Any, control: Control, domain: data.Domain, key: str) -> Any:
     return _slider(slot, label, domain, default, key, fresh)
 
 
-def _follow(key: str, domain: data.Domain, slack: Any) -> None:
+def _follow(key: str, domain: data.Domain) -> None:
     """Carry a range across a change in the data. An end left at the limit means
     "no limit", so it moves with the data; an end the viewer chose stays."""
     memory = f"{key}:domain"
@@ -207,6 +207,9 @@ def _follow(key: str, domain: data.Domain, slack: Any) -> None:
     if before is None or before == (domain.low, domain.high) or not state:
         return
     if len(state) == 2:
+        # a float handle returned to the end can stop half a step short of it
+        slack = ((before[1] - before[0]) / 2000 if isinstance(before[0], float)
+                 else dt.timedelta(0) if isinstance(before[0], dt.date) else 0)
         state = (domain.low if state[0] <= before[0] + slack else state[0],
                  domain.high if state[1] >= before[1] - slack else state[1])
     # written back even when equal: new limits make it a new widget to
@@ -215,7 +218,7 @@ def _follow(key: str, domain: data.Domain, slack: Any) -> None:
 
 
 def _date_range(slot, label, domain, default, key, fresh) -> tuple:
-    _follow(key, domain, dt.timedelta(0))
+    _follow(key, domain)
     if not fresh:
         state = st.session_state[key]
         if (any(not domain.low <= d <= domain.high for d in state)
@@ -242,8 +245,7 @@ def _slider(slot, label, domain, default, key, fresh) -> tuple:
         slot.caption(f"{label}: {low:g}")
         return (low, high)
     step = 1 if domain.integer else (high - low) / 1000
-    # a float handle returned to the end can stop a hair short of it
-    _follow(key, domain, 0 if domain.integer else step / 2)
+    _follow(key, domain)
     if not fresh:
         a, b = st.session_state[key]
         if not low <= a <= b <= high:
