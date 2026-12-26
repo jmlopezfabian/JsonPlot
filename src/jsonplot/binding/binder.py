@@ -223,6 +223,12 @@ def _bind_channel(role, ch: Channel, frame, columns, cap, errors) -> BoundChanne
         return None
 
     series = frame[ch.field]
+    if ch.aggregate != "count" and not dtypes.is_hashable(series):
+        errors.append(SpecError(
+            Code.TYPE_MISMATCH, f"encoding.{role}.field",
+            f"'{ch.field}' holds lists or objects, which cannot be drawn",
+            hint="flatten the column first, or `count` its rows"))
+        return None
     inferred = dtypes.infer_type(series)
 
     # a channel's type describes what gets drawn, not the source column:
