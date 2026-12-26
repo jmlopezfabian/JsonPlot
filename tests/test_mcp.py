@@ -284,3 +284,13 @@ def test_importing_jsonplot_does_not_need_mcp():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           check=True, timeout=60)
     assert "pip install 'jsonplot[mcp]'" in done.stdout
+
+
+def test_nested_json_is_described(root):
+    (root / "orders.json").write_text(json.dumps(
+        [{"id": 1, "amount": 5, "tags": ["a"]}, {"id": 2, "amount": 7, "tags": []}]))
+    server = create_server([root])
+    described = call(server, "describe_data", path="orders.json")
+    assert not described.is_error
+    assert payload(described)["columns"]["tags"]["inferred_type"] == "nested"
+    assert not call(server, "get_contract", path="orders.json").is_error
