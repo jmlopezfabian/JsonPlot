@@ -12,6 +12,9 @@ are the same ones the rest of the library uses.
     jps.st_plot({"viz_type": "bar", "x_axis": "region",
                  "y_axis": "revenue", "agg": "sum"}, df)
 
+`interactive=True` sends the same chart as Vega-Lite, with tooltips,
+computed here rather than in the browser (see `jsonplot.export`).
+
 A figure is never left open, the theme follows the app unless the contract
 picked one, and an invalid contract is displayed as a structured error instead
 of being raised.
@@ -19,6 +22,7 @@ of being raised.
 
 from __future__ import annotations
 
+import inspect
 import json
 from typing import Any, Literal
 
@@ -34,6 +38,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover - depends on the install
 
 from .api import resolve
 from .binding.errors import SpecError, SpecErrorGroup
+from .export import to_vega_lite
 from .render.driver import export, render
 from .spec.models import Output, Spec
 from .transform.pipeline import build_plot_frame
@@ -43,6 +48,8 @@ __all__ = ["st_plot", "png", "active_theme", "show_errors"]
 #: `width="stretch"` on `st.image` landed in 1.46; before that it was
 #: `use_container_width`.
 _WIDTH_KEYWORD = tuple(int(p) for p in st.__version__.split(".")[:2]) >= (1, 46)
+#: `st.vega_lite_chart` took the same keyword later, so its signature is asked.
+_VEGA_WIDTH_KEYWORD = "width" in inspect.signature(st.vega_lite_chart).parameters
 
 Width = Literal["stretch", "content"] | int
 ErrorMode = Literal["show", "raise", "silent"]
@@ -58,6 +65,7 @@ def st_plot(
     caption: str | None = None,
     errors: ErrorMode = "show",
     target: Any | None = None,
+    interactive: bool = False,
 ) -> list[SpecError]:
     """Draw the contract in the app. Returns `[]`, or the errors if it could not.
 
@@ -68,10 +76,19 @@ def st_plot(
 
     `target` is any Streamlit container (a column, a tab, an expander), so the
     chart can be placed where the layout wants it.
+
+    `interactive=True` draws with `st.vega_lite_chart` instead of an image. The
+    data and the theme are the same; a contract with no Vega-Lite form (violin,
+    an extension's chart type) is reported like any other error. A faceted
+    chart keeps its own width under `width="stretch"`, which Vega-Lite cannot
+    apply to a grid of views.
     """
     target = st if target is None else target
     try:
-        data = png(spec, df, theme=theme, transparent=transparent)
+        if interactive:
+            chart = to_vega_lite(_themed(spec, theme), df, transparent=transparent)
+        else:
+            data = png(spec, df, theme=theme, transparent=transparent)
     except SpecErrorGroup as group:
         if errors == "raise":
             raise
@@ -79,7 +96,10 @@ def st_plot(
             show_errors(group.errors, target=target)
         return group.errors
 
-    _image(target, data, caption, width)
+    if interactive:
+        _vega(target, chart, caption, width)
+    else:
+        _image(target, data, caption, width)
     return []
 
 
@@ -92,7 +112,7 @@ def png(spec: Any, df: pd.DataFrame, *, theme: str = "auto",
 
     Raises `SpecErrorGroup`, like `jsonplot.plot`.
     """
-    bound = resolve(_with_theme(spec, active_theme() if theme == "auto" else theme), df)
+    bound = resolve(_themed(spec, theme), df)
     fig = render(bound, build_plot_frame(bound))
     try:
         return export(fig, Output(format="png", dpi=bound.spec.output.dpi,
@@ -143,6 +163,10 @@ def show_errors(errors: list[SpecError], *, target: Any | None = None) -> None:
 # --------------------------------------------------------------------------
 
 
+def _themed(spec: Any, theme: str) -> Any:
+    return _with_theme(spec, active_theme() if theme == "auto" else theme)
+
+
 def _with_theme(spec: Any, theme: str) -> Any:
     """Set the theme on the contract, unless the contract already chose one.
 
@@ -177,6 +201,20 @@ def _image(target: Any, data: bytes, caption: str | None, width: Width) -> None:
         target.image(data, caption=caption, width=width)
     else:
         target.image(data, caption=caption, use_container_width=width == "stretch")
+
+
+def _vega(target: Any, chart: dict, caption: str | None, width: Width) -> None:
+    if not _VEGA_WIDTH_KEYWORD:
+        kwargs = {"use_container_width": width == "stretch"}
+    elif width == "stretch" and "concat" in chart:
+        kwargs = {"width": "content"}
+    else:
+        kwargs = {"width": width}
+    # theme=None: the chart already carries the jsonplot theme, and Streamlit's
+    # own would repaint what the contract chose
+    target.vega_lite_chart(chart, theme=None, **kwargs)
+    if caption:
+        target.caption(caption)
 
 
 def _context_theme() -> str | None:

@@ -15,6 +15,8 @@ All notable changes to `jsonplot` are listed here. The format follows
   optional right-hand axis (matplotlib).
 - `jp.register(..., capability=Capability(...))` and `jp.unregister`: chart types
   from outside the package.
+- `jp.to_vega_lite`, `st_plot(interactive=True)` and `jsonplot vega-lite`:
+  interactive output, computed by the same pipeline as the image.
 - `color.scheme`, `bin.step`, colour on matplotlib box plots, and `annotate` on
   lines and areas now do what they say.
 - `py.typed`: type checkers now read the annotations of the installed package.

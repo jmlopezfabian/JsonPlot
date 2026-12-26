@@ -192,6 +192,13 @@ every rerun would leak one.
 jps.st_plot(spec, df, target=col2, theme="dark", errors="raise")
 ```
 
+## Interactive charts
+
+`jp.to_vega_lite(spec, df)` turns the same contract into Vega-Lite, with
+tooltips. pandas computes every number, so it shows the data the image shows.
+Also `st_plot(..., interactive=True)` and `jsonplot vega-lite contract.json
+data.csv`. See [Interactive charts](https://jmlopezfabian.github.io/JsonPlot/interactive/).
+
 ## Examples
 
 ```bash

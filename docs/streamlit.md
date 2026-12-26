@@ -15,6 +15,19 @@ not take the page down.
 jps.st_plot(spec, df, target=col2, theme="dark", errors="raise")
 ```
 
+## Interactive
+
+```python
+jps.st_plot(spec, df, interactive=True)
+```
+
+The chart is drawn with `st.vega_lite_chart` instead of an image, with tooltips.
+The data is the same and so are the theme, the error handling and the return
+value. The jsonplot theme is applied, not Streamlit's chart theme. A `violin`, or
+a chart type registered by an extension, is reported as an error; see
+[Interactive charts](interactive.md) for what is carried and how it looks
+different. A faceted chart keeps its own width instead of stretching.
+
 ## Why the adapter exists
 
 The host has three constraints the library's defaults get wrong, and all three
