@@ -4,6 +4,7 @@ Each test here started as a contract that `validate` accepted and that then drew
 something other than what it said.
 """
 
+import io
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -305,12 +306,12 @@ def test_a_failed_render_leaves_no_figure_open(df, monkeypatch):
     assert plt.get_fignums() == []
 
 
-def test_the_output_argument_keeps_the_rest_of_the_output_block(df, tmp_path):
+def test_the_output_argument_keeps_the_look_and_writes_no_file(df, tmp_path):
     path = tmp_path / "chart.png"
     data = jp.plot({**BAR, "output": {"path": str(path), "transparent": True}},
                    df, output="png")
-    assert path.read_bytes() == data
-    assert plt.imread(path)[0, 0, 3] == 0
+    assert not path.exists()
+    assert plt.imread(io.BytesIO(data))[0, 0, 3] == 0
 
 
 def test_the_cli_renders_a_contract_that_asks_for_another_format(df, tmp_path):

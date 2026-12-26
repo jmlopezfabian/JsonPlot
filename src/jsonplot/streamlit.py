@@ -45,9 +45,9 @@ from .transform.pipeline import build_plot_frame
 
 __all__ = ["st_plot", "png", "active_theme", "show_errors"]
 
-#: `width="stretch"` on `st.image` landed in 1.46; before that it was
+#: `width="stretch"` on `st.image` landed in 1.49; before that it was
 #: `use_container_width`.
-_WIDTH_KEYWORD = tuple(int(p) for p in st.__version__.split(".")[:2]) >= (1, 46)
+_WIDTH_KEYWORD = tuple(int(p) for p in st.__version__.split(".")[:2]) >= (1, 49)
 #: `st.vega_lite_chart` took the same keyword later, so its signature is asked.
 _VEGA_WIDTH_KEYWORD = "width" in inspect.signature(st.vega_lite_chart).parameters
 
@@ -198,6 +198,8 @@ def _with_theme(spec: Any, theme: str) -> Any:
 
 def _image(target: Any, data: bytes, caption: str | None, width: Width) -> None:
     if _WIDTH_KEYWORD:
+        target.image(data, caption=caption, width=width)
+    elif isinstance(width, int):
         target.image(data, caption=caption, width=width)
     else:
         target.image(data, caption=caption, use_container_width=width == "stretch")

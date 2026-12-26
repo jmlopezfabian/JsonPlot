@@ -55,7 +55,7 @@ class SnsLine(_SnsRenderer):
     def draw(self, ax, ctx: RenderContext) -> None:
         kw = self.common(ctx)
         if "style" in ctx.pf.columns:
-            kw["style"] = "style"
+            kw.update(style="style", style_order=sh.categories(ctx.full, "style"))
         sns.lineplot(ax=ax, x="x", y="y", errorbar=None, **kw)
         if ctx.style.annotate:
             sh.annotate_points(ax, ctx.pf["x"], ctx.pf["y"], themes.INK_SOFT)
@@ -71,7 +71,7 @@ class SnsScatter(_SnsRenderer):
             return
         kw = self.common(ctx)
         if "style" in ctx.pf.columns:
-            kw["style"] = "style"
+            kw.update(style="style", style_order=sh.categories(ctx.full, "style"))
         if "size" in ctx.pf.columns:
             kw["size"] = "size"
             kw["sizes"] = tuple(ctx.bound.spec.encoding.size.range)

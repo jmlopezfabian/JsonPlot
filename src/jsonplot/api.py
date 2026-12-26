@@ -26,17 +26,20 @@ __all__ = [
 ]
 
 
-def plot(spec: Any, df: pd.DataFrame, output: str | None = None):
+def plot(spec: Any, df: pd.DataFrame, output: str | None = None) -> Any:
     """Contract + DataFrame -> figure.
 
     Returns a `matplotlib.figure.Figure` unless the contract (or the `output`
-    argument) asks for another format. Raises `SpecErrorGroup` when the
+    argument) asks for another format. A file is written only when the contract
+    names an `output.path` and `output` is not given. Raises `SpecErrorGroup` when the
     contract cannot be executed; its errors are JSON-serializable.
     """
     bound = resolve(spec, df)
     out = bound.spec.output
-    if output is not None:  # the argument changes the format and nothing else
-        out = Output.model_validate({**out.model_dump(), "format": output})
+    if output is not None:
+        # who asks for bytes gets bytes: a contract, often written by a model,
+        # does not also get to choose a file to overwrite
+        out = Output.model_validate({**out.model_dump(), "format": output, "path": None})
     fig = render(bound, build_plot_frame(bound))
     keep = False
     try:
