@@ -66,11 +66,16 @@ def columns(df: pd.DataFrame, examples: int = 3) -> str:
         if "min" in info:
             bits.append(f"range {info['min']} – {info['max']}")
         if info.get("examples"):
-            bits.append("e.g. " + ", ".join(repr(v) for v in info["examples"]))
+            bits.append("e.g. " + ", ".join(_brief(repr(v)) for v in info["examples"]))
         if info["n_null"]:
             bits.append(f"{info['n_null']} nulls")
         lines.append("  - " + "; ".join(bits))
     return "\n".join(lines)
+
+
+def _brief(text: str, limit: int = 200) -> str:
+    """One long cell must not fill the prompt."""
+    return text if len(text) <= limit else text[:limit] + "…"
 
 
 class RepairResult:
