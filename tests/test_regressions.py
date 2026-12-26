@@ -266,3 +266,8 @@ def test_large_bins_are_told_apart_on_the_axis():
     labels = [t.get_text() for t in fig.axes[0].get_xticklabels()]
     assert len(set(labels)) == len(labels) > 1
     assert not any("e" in label for label in labels)
+
+
+def test_one_long_cell_does_not_fill_the_prompt():
+    df = pd.DataFrame({"note": ["x" * 50_000], "v": [1]})
+    assert len(jp.contract(df)) < len(jp.contract()) + 1000
