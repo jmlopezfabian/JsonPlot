@@ -186,6 +186,8 @@ def _apply_filters(spec: Spec, df: pd.DataFrame, columns, errors) -> pd.DataFram
     for i, f in enumerate(spec.data.filters):
         if f.field not in columns:
             errors.append(column_error(f.field, columns, f"data.filters[{i}].field"))
+        elif columns.count(f.field) > 1:
+            errors.append(_duplicated(f.field, f"data.filters[{i}].field"))
         else:
             usable.append(f)
     if not usable:
@@ -229,6 +231,9 @@ def _bind_channel(role, ch: Channel, frame, columns, cap, errors) -> BoundChanne
         errors.append(column_error(ch.field, columns, f"encoding.{role}.field"))
         return None
 
+    if columns.count(ch.field) > 1:
+        errors.append(_duplicated(ch.field, f"encoding.{role}.field"))
+        return None
     series = frame[ch.field]
     if ch.aggregate != "count" and not dtypes.is_hashable(series):
         errors.append(SpecError(
@@ -786,6 +791,13 @@ def column_error(name: str, columns, path: str) -> SpecError:
         hint="use one of the columns returned by describe_dataframe(df)",
         did_you_mean=close_matches(name, columns),
     )
+
+
+def _duplicated(name: str, path: str) -> SpecError:
+    return SpecError(
+        Code.INVALID_VALUE, path,
+        f"the DataFrame has several columns called {name!r}",
+        hint="rename them before plotting")
 
 
 def _default_title(ch: Channel) -> str:

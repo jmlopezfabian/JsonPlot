@@ -375,3 +375,12 @@ def test_infinite_values_are_still_json(root):
         raise AssertionError(name)
 
     assert json.loads(text, parse_constant=refuse)["columns"]["v"]["max"] == "inf"
+
+
+def test_a_refused_value_does_not_hide_the_rest():
+    df = pd.DataFrame({"region": ["a", "b"], "revenue": [1, 2]})
+    errors = server_module._validate({"viz_type": "bar", "x_axis": "regionn", "y_axis": "revenue",
+                                      "agg": "total", "output": {"path": "x.png"}}, df)
+    assert [(e.code, e.path) for e in errors] == [
+        ("INVALID_VALUE", "encoding.y.aggregate"), ("COLUMN_NOT_FOUND", "encoding.x.field"),
+        ("OUTPUT_PATH_NOT_ALLOWED", "output.path")]

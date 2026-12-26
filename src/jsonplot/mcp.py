@@ -53,7 +53,7 @@ from .cli import _read_data
 from .render.driver import close, render
 from .spec import briefing
 from .spec.models import Spec
-from .spec.parse import parse_spec
+from .spec.parse import canonical_dict, parse_spec, salvage
 from .transform.pipeline import build_plot_frame
 
 __all__ = ["create_server", "main"]
@@ -285,18 +285,25 @@ def _check_parquet_size(path: Path) -> None:
 def _parse(contract: Any) -> tuple[Spec | None, list[SpecError]]:
     """`parse_spec`, plus the one thing valid contracts may not do here."""
     spec, errors = parse_spec(contract)
-    if spec is not None and spec.output.path is not None:
-        errors = [*errors, SpecError(
-            "OUTPUT_PATH_NOT_ALLOWED", "output.path",
-            "this server does not write files",
-            hint="remove 'output.path'; the image is returned in the response")]
-    return spec, errors
+    return spec, errors + _output_path(spec)
+
+
+def _output_path(spec: Spec | None) -> list[SpecError]:
+    if spec is None or spec.output.path is None:
+        return []
+    return [SpecError(
+        "OUTPUT_PATH_NOT_ALLOWED", "output.path",
+        "this server does not write files",
+        hint="remove 'output.path'; the image is returned in the response")]
 
 
 def _validate(contract: Any, df: pd.DataFrame) -> list[SpecError]:
     spec, errors = _parse(contract)
     if spec is None:
-        return errors
+        # what can still be read of it is checked too
+        canonical = canonical_dict(contract)
+        rest = salvage(canonical) if canonical is not None else None
+        return api.validate(contract, df) + _output_path(rest)
     return errors + api.validate(spec, df)
 
 

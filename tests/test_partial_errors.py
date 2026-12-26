@@ -83,6 +83,78 @@ def test_the_contract_is_left_as_it_was(df):
     assert spec == before
 
 
+def _line(**more):
+    return {"viz_type": "line", "encoding": {
+        "x": {"field": "date", "time_unit": "month"},
+        "y": {"field": "revenue", "aggregate": "sum"}}, **more}
+
+
+#: A contract with one refused value, and the value that was meant. What the
+#: refused one breaks elsewhere must not be blamed on the parts that are right.
+MISLEADING = {
+    "a filter that made the log scale possible": (
+        {"viz_type": "scatter", "encoding": {"x": "units", "y": {"field": "net", "scale": "log"}},
+         "data": {"filters": [{"field": "net", "op": "greater", "value": 0}]}},
+        ("data", "filters", 0, "op"), "gt"),
+    "a filter that left one colour to stack": (
+        {"viz_type": "bar", "style": {"stacked": True}, "encoding": {
+            "x": "region", "y": {"field": "revenue", "aggregate": "mean"}, "color": "channel"},
+         "data": {"filters": [{"field": "channel", "op": "is", "value": "Store"}]}},
+        ("data", "filters", 0, "op"), "eq"),
+    "the axis of a layer": (
+        {"viz_type": "line", "encoding": {
+            "x": {"field": "date", "time_unit": "month"},
+            "y": {"field": "satisfaction", "aggregate": "mean", "domain": [1, 5]}},
+         "layers": [{"viz_type": "bar", "axis": "rigth",
+                     "y": {"field": "revenue", "aggregate": "sum"}}]},
+        ("layers", 0, "axis"), "right"),
+    "the type that makes a bar horizontal": (
+        {"mark": "bar", "encoding": {
+            "x": {"field": "revenue", "aggregate": "sum", "type": "quantitative"},
+            "y": {"field": "region", "type": "nominl"}}},
+        ("encoding", "y", "type"), "nominal"),
+    "the axis of a reference line": (
+        _line(style={"reference_lines": [{"axis": "X", "value": "2024-06-01"}]}),
+        ("style", "reference_lines", 0, "axis"), "x"),
+}
+
+
+@pytest.mark.parametrize("name", MISLEADING)
+def test_the_right_parts_are_not_blamed(name, df):
+    df = df.assign(net=df["revenue"] - df["revenue"].median())
+    spec, path, meant = MISLEADING[name]
+    fixed = copy.deepcopy(spec)
+    at = fixed
+    for key in path[:-1]:
+        at = at[key]
+    at[path[-1]] = meant
+    assert found(fixed, df) == []
+    assert len(found(spec, df)) == 1
+
+
+def test_an_item_of_a_list_is_not_reported_under_another_number(df):
+    spec = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+            "style": {"reference_lines": [{"axis": "y"}, {"axis": "x", "value": 3}]}}
+    assert found(spec, df) == [("MISSING_FIELD", "style.reference_lines[0].value")]
+
+
+def test_a_repeated_column_name_is_an_error_not_a_crash(df):
+    twice = df.rename(columns={"channel": "region"})
+    spec = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum"}
+    assert found(spec, twice) == [("INVALID_VALUE", "encoding.x.field")]
+    assert found({**spec, "foo": 1}, twice) == [("UNKNOWN_FIELD", "foo")]
+    assert found({**spec, "data": {"filters": [{"field": "region", "op": "eq", "value": 1}]}},
+                 twice)[0] == ("INVALID_VALUE", "data.filters[0].field")
+
+
+def test_a_dashboard_reports_the_output_it_cannot_honour_too(df):
+    chart = {"viz_type": "bar", "x_axis": "regionn", "y_axis": "revenue", "agg": "total",
+             "output": {"path": "x.png"}}
+    errors = jp.validate_dashboard({"items": [{"chart": chart}]}, df)
+    assert [e.path for e in errors] == [f"items[0].chart.{p}" for p in (
+        "encoding.y.aggregate", "encoding.x.field", "output.path")]
+
+
 # --------------------------------------------------------------------------
 # Every error added is still there once the refused part is right
 # --------------------------------------------------------------------------
@@ -111,11 +183,22 @@ def _shape_mistakes(spec):
     yield ("data", "limit"), -1
     yield ("data", "filters"), [{"field": "region", "op": "is", "value": 1}]
     yield ("encoding", "colour"), "region"
+    yield ("style", "reference_lines"), [{"axis": "X", "value": 3}]
     for role in spec["encoding"]:
         for key, value in (("type", "weird"), ("aggregate", "total"), ("time_unit", "decade"),
                            ("bin", {"maxbins": 1}), ("scale", "cubic"), ("domain", [1]),
                            ("fild", "x"), ("title", 3)):
             yield ("encoding", role, key), value
+
+
+#: Mistakes inside something the base contract lacks, with what was meant: the
+#: correction is to write it well, not to take it away.
+_REPLACED = [
+    (("layers",), [{"viz_type": "bar", "axis": "rigth", "y": {"field": "units"}}],
+     [{"viz_type": "bar", "axis": "right", "y": {"field": "units"}}]),
+    (("data", "filters"), [{"field": "units", "op": "over", "value": 5}],
+     [{"field": "units", "op": "gt", "value": 5}]),
+]
 
 
 def _data_mistakes(spec):
@@ -144,16 +227,20 @@ def test_every_error_added_outlives_the_refused_part(name, df):
     base["encoding"] = {role: ch if isinstance(ch, dict) else {"field": ch}
                         for role, ch in base["encoding"].items()}
     added = 0
-    truth = [(path, value, set(found(_changed(base, path, value), df)))
-             for path, value in _data_mistakes(base)]
-    for bad_path, bad_value in _shape_mistakes(base):
-        for path, value, wanted in truth:
+    plain = [(path, value, None) for path, value in _shape_mistakes(base)]
+    truths = {}
+    for bad_path, bad_value, meant in plain + _REPLACED:
+        corrected = base if meant is None else _changed(base, bad_path, meant)
+        for n, (path, value) in enumerate(_data_mistakes(base)):
             if path[:len(bad_path)] == bad_path or bad_path[:len(path)] == path:
                 continue
+            key = (n, None if meant is None else bad_path)
+            if key not in truths:
+                truths[key] = set(found(_changed(corrected, path, value), df))
             both = _changed(_changed(base, path, value), bad_path, bad_value)
             parsed, refused = parse_spec(both)
             assert parsed is None
             extra = set(found(both, df)) - {(e.code, e.path) for e in refused}
-            assert extra <= wanted, (path, value, bad_path, bad_value)
+            assert extra <= truths[key], (path, value, bad_path, bad_value)
             added += len(extra)
     assert added

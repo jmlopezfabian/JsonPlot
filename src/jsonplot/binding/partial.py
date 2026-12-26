@@ -23,11 +23,12 @@ from .errors import Code, SpecError
 
 #: Refusals after which there is nothing left to read.
 _FATAL = frozenset({Code.INVALID_JSON, Code.UNSUPPORTED_VERSION})
-#: Judged by the chart type alone, or by nothing but their own value.
+#: Judged by nothing but their own value.
 _NAMES = frozenset({"style.theme", "style.palette"})
-_FLAGS = _NAMES | {"style.stacked", "style.orientation", "style.annotate", "style.figsize"}
-#: About one channel and its column, whatever the rest of the contract says.
-_OF_A_CHANNEL = frozenset({Code.TYPE_MISMATCH, Code.AGGREGATE_INVALID, Code.INVALID_VALUE})
+#: Judged by that and the chart type, when no data is involved.
+_FLAGS = frozenset({"style.stacked", "style.orientation", "style.annotate", "style.figsize"})
+#: About one channel and the type of its column, not the rows that get drawn.
+_OF_A_CHANNEL = frozenset({Code.TYPE_MISMATCH, Code.AGGREGATE_INVALID})
 
 
 def further_errors(raw: Any, refused: list[SpecError],
@@ -41,52 +42,61 @@ def further_errors(raw: Any, refused: list[SpecError],
     out = [] if df is None else _missing_columns(canonical, list(df.columns))
     spec = raw if isinstance(raw, Spec) else salvage(canonical)
     if spec is not None:
-        found = check_without_data(spec) if df is None else bind(spec, df)[1]
-        paths = [e.path for e in refused]
+        without_data = check_without_data(spec)
+        found = without_data if df is None else bind(spec, df)[1]
         out += [e for e in found
-                if e.code != Code.COLUMN_NOT_FOUND and _stands(e, refused, paths)]
+                if e.code != Code.COLUMN_NOT_FOUND and _stands(e, refused, without_data)]
     known = {(e.code, e.path) for e in refused}
     return [e for e in out if (e.code, e.path) not in known]
 
 
-def _stands(error: SpecError, refused: list[SpecError], paths: list[str]) -> bool:
-    """Whether fixing what was refused would leave this error where it is."""
-    path = error.path
+def _stands(error: SpecError, refused: list[SpecError],
+            without_data: list[SpecError]) -> bool:
+    """Whether fixing what was refused would leave this error where it is.
+
+    When in doubt it is dropped: the next call will report it if it is real.
+    """
+    path, paths = error.path, [e.path for e in refused]
     if any(_within(path, p) or _within(p, path) for p in paths):
         return False
     if path in _NAMES:
         return True
     if "viz_type" in paths or "backend" in paths:
         return False  # another chart may well accept it
-    if path in _FLAGS or error.code == Code.CHANNEL_NOT_SUPPORTED:
+    if path in _FLAGS and error in without_data:
         return True
-    if all(p.startswith(("style.", "output.")) or p in ("style", "output") for p in paths):
+    if error.code == Code.CHANNEL_NOT_SUPPORTED:
+        return True
+    # losing an item of a list renumbers the others, and an item that lost its
+    # `axis` is judged on the wrong one
+    for block in ("layers", "style.reference_lines"):
+        if _within(path, block) and any(_within(p, block) for p in paths):
+            return False
+    if all(_within(p, "style") or _within(p, "output") for p in paths):
         # nothing about the data was refused; only the palette bears on it
         return error.code != Code.CARDINALITY_TOO_HIGH or path != "encoding.color.field"
 
     # a key nobody knows, at a level where it may be a misspelled channel or
     # one of the flat dialect's shortcuts for any of them
-    unknown = [e.path for e in refused if e.code == Code.UNKNOWN_FIELD]
+    unknown = [p for e, p in zip(refused, paths) if e.code == Code.UNKNOWN_FIELD]
     if any("." not in p for p in unknown):
         return False
     if error.code == Code.MISSING_CHANNEL:
         return not any(p.count(".") == 1 and p.startswith("encoding.") for p in unknown)
-    if error.code not in _OF_A_CHANNEL:
+    if error.code not in _OF_A_CHANNEL or any(_within(p, "data") for p in paths):
         return False
-    part = _channel_of(path)
-    return part is not None and not any(_within(p, part) for p in paths)
+    if _within(path, "layers"):
+        return True
+    if not path.startswith("encoding."):
+        return False
+    role = path.split(".")[1]
+    # the Vega-Lite dialect tells which of x and y is the measure from both
+    together = ("x", "y") if role in ("x", "y") else (role,)
+    return not any(_within(p, f"encoding.{r}") for p in paths for r in together)
 
 
 def _within(path: str, parent: str) -> bool:
     return path == parent or path.startswith((f"{parent}.", f"{parent}["))
-
-
-def _channel_of(path: str) -> str | None:
-    """`encoding.y` for `encoding.y.type`; all of `layers` for one of them, since
-    dropping a refused layer renumbers the others."""
-    if path.startswith("encoding."):
-        return ".".join(path.split(".")[:2])
-    return "layers" if path.startswith("layers[") else None
 
 
 def _missing_columns(canonical: dict, columns: list) -> list[SpecError]:
