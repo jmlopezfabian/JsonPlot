@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import pandas as pd
 import pytest
 
@@ -304,3 +306,35 @@ def test_a_period_matches_a_date_inside_it():
             "filters": [{"field": "p", "op": "gte", "value": "2024-02-15"}]}
     assert jp.validate(spec, df) == []
     assert len(jp.build_frame(spec, df)) == 3
+
+
+@pytest.mark.parametrize("op, value, rows", [
+    ("eq", "2024-02-15", 1), ("ne", "2024-02-15", 3), ("in", ["2024-02-01"], 1),
+    ("not_in", ["2024-02-01"], 3), ("contains", "2024-02-01", 1),
+    ("gte", pd.Timestamp("2024-02-15"), 3), ("between", ["2024-02-10", "2024-03-10"], 2)])
+def test_every_filter_reads_a_period(op, value, rows):
+    df = pd.DataFrame({"p": pd.period_range("2024-01", periods=4, freq="M"), "v": range(4)})
+    spec = {"viz_type": "line", "x_axis": "p", "y_axis": "v",
+            "filters": [{"field": "p", "op": op, "value": value}]}
+    assert jp.validate(spec, df) == []
+    assert len(jp.build_frame(spec, df)) == rows
+
+
+@pytest.mark.parametrize("op, rows", [("eq", 1), ("ne", 2)])
+def test_equality_on_a_day_without_a_midnight(op, rows):
+    days = pd.to_datetime(["2024-09-07 12:00", "2024-09-08 01:00", "2024-09-09 12:00"])
+    df = pd.DataFrame({"d": days.tz_localize("America/Santiago"), "v": range(3)})
+    spec = {"viz_type": "line", "x_axis": "d", "y_axis": "v",
+            "filters": [{"field": "d", "op": op, "value": "2024-09-08"}]}
+    assert jp.validate(spec, df) == []
+    assert len(jp.build_frame(spec, df)) == rows
+
+
+def test_the_callers_contract_is_left_as_it_was():
+    df = pd.DataFrame({"k": ["a", "b"], "v": [1, 2]})
+    spec = {"mark": "bar", "data": {"filters": []}, "style": {"title": "t"}, "encoding": {
+        "x": {"field": "k", "type": "nominal", "sort": "-y"},
+        "y": {"field": "v", "type": "quantitative", "stack": True}}}
+    before = copy.deepcopy(spec)
+    jp.validate(spec, df)
+    assert spec == before

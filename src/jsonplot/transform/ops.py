@@ -3,6 +3,8 @@ Series-to-Series) function with no knowledge of matplotlib."""
 
 from __future__ import annotations
 
+import datetime as dt
+
 import numpy as np
 import pandas as pd
 
@@ -34,16 +36,16 @@ def filter_mask(df: pd.DataFrame, f: Filter) -> pd.Series:
     s = df[f.field]
     v = f.value
     match f.op:
-        case "eq":      return s == v
-        case "ne":      return s != v
+        case "eq":      return s == _coerce(s, v)
+        case "ne":      return s != _coerce(s, v)
         case "gt":      return s > _coerce(s, v)
         case "gte":     return s >= _coerce(s, v)
         case "lt":      return s < _coerce(s, v)
         case "lte":     return s <= _coerce(s, v)
-        case "in":      return s.isin(v)
-        case "not_in":  return ~s.isin(v)
+        case "in":      return s.isin([_coerce(s, item) for item in v])
+        case "not_in":  return ~s.isin([_coerce(s, item) for item in v])
         case "between": return s.between(_coerce(s, v[0]), _coerce(s, v[1]))
-        case "contains":return s.astype("string").str.contains(
+        case "contains":return _dates(s).astype("string").str.contains(
             str(v), case=False, na=False, regex=False)
         case "isnull":  return s.isna()
         case "notnull": return s.notna()
@@ -51,7 +53,10 @@ def filter_mask(df: pd.DataFrame, f: Filter) -> pd.Series:
 
 
 def _coerce(s: pd.Series, v):
-    """Lets a date column be compared against the string '2024-01-01'."""
+    """Lets a date column be compared against the string '2024-01-01', and a
+    column of periods against any date: the period it falls in."""
+    if isinstance(s.dtype, pd.PeriodDtype) and isinstance(v, (str, dt.date, np.datetime64)):
+        return pd.Period(v, freq=s.dtype.freq)
     if pd.api.types.is_datetime64_any_dtype(s) and isinstance(v, str):
         stamp = pd.Timestamp(v)
         zone = s.dt.tz
@@ -63,6 +68,10 @@ def _coerce(s: pd.Series, v):
     return v
 
 
+def _dates(s: pd.Series) -> pd.Series:
+    return s.dt.to_timestamp() if isinstance(s.dtype, pd.PeriodDtype) else s
+
+
 def periods_to_dates(df: pd.DataFrame) -> pd.DataFrame:
     """Period columns as the date each period starts on, which is how they are
     drawn; pandas will not compare or bucket them as they come."""
@@ -71,7 +80,7 @@ def periods_to_dates(df: pd.DataFrame) -> pd.DataFrame:
         return df
     df = df.copy()
     for i in periods:
-        df.isetitem(i, df.iloc[:, i].dt.to_timestamp())
+        df.isetitem(i, _dates(df.iloc[:, i]))
     return df
 
 
