@@ -227,13 +227,19 @@ def _finite(rows: list[dict], *fields: str) -> list[dict]:
     return [r for r in rows if all(r.get(f) is not None for f in fields)]
 
 
+def _decade_below(value: float) -> float:
+    """The power of ten strictly under `value`, so that a bar reaching it from
+    there has a height even when the value is itself a power of ten."""
+    return float(10 ** (np.ceil(np.round(np.log10(value), 9)) - 1))
+
+
 def _log_floor(view: View, values) -> float | None:
     """Where a bar starts on a log axis, which has no zero to start from."""
     y = view.bound.spec.encoding.y
     if y is None or y.scale != "log":
         return None
     positive = [v for v in values if v is not None and v > 0]
-    return float(10 ** np.floor(np.log10(min(positive)))) if positive else None
+    return _decade_below(min(positive)) if positive else None
 
 
 def _text(view: View, rows: list, encoding: dict, **props) -> Part:
@@ -724,7 +730,7 @@ def layer_parts(view: View, base: list[Part],
         props: dict = {}
         if layer.viz_type == "bar":
             if y["scale"].get("type") == "log" and rows:
-                floor = float(10 ** np.floor(np.log10(min(r["y"] for r in rows))))
+                floor = _decade_below(min(r["y"] for r in rows))
                 for row in rows:
                     row["_y0"] = floor
                 encoding["y2"] = {"field": "_y0"}
