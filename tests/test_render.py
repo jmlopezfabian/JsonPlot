@@ -169,26 +169,47 @@ def test_the_exact_canvas_can_still_be_asked_for(df):
         assert _saved(fig, bbox_inches=None).shape[:2] == (300, 500)
 
 
+SMALL = {"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+         "title": "Revenue", "figsize": [4, 3], "group_by": "channel", "legend": "right"}
+
+
 @pytest.mark.parametrize("by_hand", [False, True])
-def test_animation_frames_keep_the_size_of_the_canvas(df, tmp_path, by_hand):
-    fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
-                   "title": "Revenue", "figsize": [4, 3]}, df)
-    out, writer = tmp_path / "chart.gif", PillowWriter(fps=2)
+@pytest.mark.parametrize("writer", [PillowWriter, HTMLWriter])
+def test_animation_frames_keep_the_size_of_the_canvas(df, tmp_path, writer, by_hand):
+    fig = jp.plot(SMALL, df)
+    writer = writer(fps=2)
+    out = tmp_path / ("chart.gif" if isinstance(writer, PillowWriter) else "chart.html")
+
+    def update(i):
+        fig.axes[0].set_ylabel("revenue\n" * i)
+
     if by_hand:
         with writer.saving(fig, out, dpi=100):
-            for _ in range(2):
+            for i in range(2):
+                update(i)
                 writer.grab_frame()
     else:
-        FuncAnimation(fig, lambda i: fig.axes[0].patches[i].set_alpha(0.5), frames=2).save(
-            out, writer=writer, dpi=100)
-    assert Image.open(out).size == (400, 300)
+        FuncAnimation(fig, update, frames=2).save(out, writer=writer, dpi=100)
+    images = [out] if out.suffix == ".gif" else list(tmp_path.rglob("*.png"))
+    assert images and {Image.open(f).size for f in images} == {(400, 300)}
 
 
-def test_animation_frames_saved_as_png_keep_the_size_of_the_canvas(df, tmp_path):
-    fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
-                   "title": "Revenue", "figsize": [4, 3]}, df)
-    FuncAnimation(fig, lambda i: fig.axes[0].patches[i].set_alpha(0.5), frames=2).save(
-        tmp_path / "chart.html", writer=HTMLWriter(fps=2), dpi=100)
-    frames = list(tmp_path.rglob("*.png"))
-    assert len(frames) == 2
-    assert {Image.open(f).size for f in frames} == {(400, 300)}
+def test_raw_pixels_keep_the_size_of_the_canvas(df, tmp_path):
+    fig = jp.plot(SMALL, df)
+    fig.savefig(tmp_path / "a.raw", dpi=100)
+    fig.savefig(tmp_path / "b", format="rgba", dpi=100)
+    with plt.rc_context({"savefig.format": "raw"}):
+        fig.savefig(buffer := io.BytesIO(), dpi=100)
+    assert {(tmp_path / "a.raw").stat().st_size, (tmp_path / "b").stat().st_size,
+            len(buffer.getvalue())} == {400 * 300 * 4}
+
+
+@pytest.mark.parametrize("backend", ["pdf", "pgf"])
+def test_pdf_pages_ask_for_the_exact_canvas(df, monkeypatch, tmp_path, backend):
+    """On what reaches matplotlib: compiling pgf needs LaTeX."""
+    module = pytest.importorskip(f"matplotlib.backends.backend_{backend}")
+    asked = []
+    monkeypatch.setattr(Figure, "savefig", lambda self, fname, **kw: asked.append(kw))
+    pages = module.PdfPages(tmp_path / "book.pdf")
+    pages.savefig(jp.plot(SMALL, df))
+    assert len(asked) == 1 and "bbox_inches" not in asked[0]
