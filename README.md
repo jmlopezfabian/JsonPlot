@@ -29,7 +29,7 @@ spec = {
     "title": "Revenue by region",
 }
 fig = jp.plot(spec, df)
-fig.savefig("chart.png")
+fig.savefig("chart.png", bbox_inches="tight")
 ```
 
 ![Bar chart of revenue by region, drawn from the contract above](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/hero.png)
