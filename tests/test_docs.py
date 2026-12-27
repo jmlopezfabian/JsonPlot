@@ -74,6 +74,9 @@ def test_the_contract_page_is_the_generated_snapshot():
 
 
 IMAGES = "https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/"
+#: Drawn by a service on each visit, so there is no file to commit.
+BADGES = ("https://img.shields.io/pypi/",
+          "https://github.com/jmlopezfabian/JsonPlot/actions/workflows/")
 PAGES = [ROOT / "README.md", *sorted(DOCS.rglob("*.md"))]
 
 
@@ -83,6 +86,8 @@ def test_every_embedded_image_is_committed():
     for page in PAGES:
         for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
             if page.name == "README.md":
+                if target.startswith(BADGES):
+                    continue
                 assert target.startswith(IMAGES), target
                 path = DOCS / target.removeprefix(IMAGES)
             else:

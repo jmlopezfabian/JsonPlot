@@ -1,12 +1,26 @@
 # JsonPlot
 
-A JSON contract and a `DataFrame` go in; a matplotlib figure comes out.
+[![PyPI version](https://img.shields.io/pypi/v/jsonplot)](https://pypi.org/project/jsonplot/)
+[![Python versions](https://img.shields.io/pypi/pyversions/jsonplot)](https://pypi.org/project/jsonplot/)
+[![Tests](https://github.com/jmlopezfabian/JsonPlot/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jmlopezfabian/JsonPlot/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/pypi/l/jsonplot)](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE)
+
+Charts for LLM agents: a JSON contract and a `DataFrame` go in; a matplotlib figure comes out.
 
 **[Documentation →](https://jmlopezfabian.github.io/JsonPlot/)** · [gallery](https://jmlopezfabian.github.io/JsonPlot/gallery/) · [dashboards](https://jmlopezfabian.github.io/JsonPlot/dashboard/) · [the contract](https://jmlopezfabian.github.io/JsonPlot/CONTRACT/) · [agents](https://jmlopezfabian.github.io/JsonPlot/agents/) · [what pays the rent](https://jmlopezfabian.github.io/JsonPlot/blog/paying-the-rent/)
 
+```bash
+pip install jsonplot
+```
+
 ```python
+import pandas as pd
 import jsonplot as jp
 
+df = pd.DataFrame({
+    "region": ["North", "South", "East", "Central"],
+    "revenue": [652_000, 487_000, 412_000, 390_000],
+})
 spec = {
     "viz_type": "bar",
     "x_axis": "region",
@@ -15,6 +29,7 @@ spec = {
     "title": "Revenue by region",
 }
 fig = jp.plot(spec, df)
+fig.savefig("chart.png")
 ```
 
 ![Bar chart of revenue by region, drawn from the contract above](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/hero.png)
