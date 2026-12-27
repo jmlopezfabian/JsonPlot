@@ -18,6 +18,7 @@ import pandas as pd  # noqa: E402
 from mcp.client import Client  # noqa: E402
 from mcp.client.stdio import StdioServerParameters, stdio_client  # noqa: E402
 
+from jsonplot import _image  # noqa: E402
 from jsonplot import mcp as server_module  # noqa: E402
 from jsonplot.mcp import create_server  # noqa: E402
 
@@ -210,15 +211,19 @@ def test_image_size_is_capped(root, style):
                   path="sales.csv")
     assert not result.is_error
     width, height = png_size(result)
-    assert max(width, height) <= server_module.MAX_SIDE_PX + 2
-    assert width * height <= server_module.MAX_PIXELS * 1.01
+    assert max(width, height) <= _image.MAX_SIDE_PX + 2
+    assert width * height <= _image.MAX_PIXELS * 1.01
 
 
 def test_a_figure_that_cannot_fit_is_a_structured_error(root):
     contract = {**BAR, "style": {"title": "long title " * 500}}
     result = call(create_server([root]), "render_chart", contract=contract,
                   path="sales.csv")
-    assert result.is_error and codes(result) == ["IMAGE_TOO_LARGE"]
+    assert result.is_error
+    assert payload(result) == {"ok": False, "errors": [{
+        "code": "IMAGE_TOO_LARGE", "path": "style",
+        "message": "the drawn figure does not fit in the pixel limit",
+        "hint": "shorten titles and labels, or use fewer facets or more facet columns"}]}
 
 
 def test_concurrent_renders(root):

@@ -22,13 +22,11 @@ from __future__ import annotations
 
 import argparse
 import base64
-import io
 import json
 import math
 import os
 import re
 import stat
-import struct
 import sys
 import threading
 from collections.abc import Iterable
@@ -48,28 +46,19 @@ import matplotlib
 import pandas as pd
 
 from . import api
+from ._image import bounded_png, png_size
 from .binding.errors import SpecError, SpecErrorGroup, close_matches
 from .binding.partial import readable
 from .cli import _read_data
-from .render.driver import close, render
 from .spec import briefing
 from .spec.models import Spec
 from .spec.parse import parse_spec
-from .transform.pipeline import build_plot_frame
 
 __all__ = ["create_server", "main"]
 
 #: What the loader can read. It would treat any other suffix as CSV.
 EXTENSIONS = (".csv", ".json", ".ndjson", ".parquet", ".pq")
 DEFAULT_MAX_FILE_MB = 100.0
-
-#: Limits of one rendered image.
-MAX_SIDE_PX = 2000
-MAX_PIXELS = 4_000_000
-MAX_FIGSIZE_IN = 30.0
-MIN_FIGSIZE_IN = 1.0
-#: Below this, text cannot be rasterized; a figure that needs less is refused.
-MIN_DPI = 10
 
 #: Rows times columns a Parquet file may declare; it can be far bigger unpacked
 #: than it is on disk.
@@ -306,52 +295,6 @@ def _validate(contract: Any, df: pd.DataFrame) -> list[SpecError]:
     return errors + api.validate(spec, df)
 
 
-def _clamp_dpi(dpi: float, width: float, height: float) -> float:
-    return min(dpi, MAX_SIDE_PX / max(width, height),
-               math.sqrt(MAX_PIXELS / (width * height)))
-
-
-def _inches(value: float, default: float) -> float:
-    if not math.isfinite(value):
-        return default
-    return min(max(value, MIN_FIGSIZE_IN), MAX_FIGSIZE_IN)
-
-
-def _png(spec: Spec, df: pd.DataFrame) -> bytes:
-    """Draw a parsed contract into PNG bytes no larger than the pixel limits.
-
-    The limit is applied twice: to the figure asked for, before anything is
-    allocated, and to the figure drawn, which facets and outside legends make
-    bigger than `figsize`.
-    """
-    w, h = spec.style.figsize
-    w, h = _inches(w, 10.0), _inches(h, 6.0)
-    dpi = max(1, int(_clamp_dpi(spec.output.dpi, w, h)))
-    spec = spec.model_copy(update={
-        "style": spec.style.model_copy(update={"figsize": (w, h)}),
-        "output": spec.output.model_copy(update={"dpi": dpi, "path": None}),
-    })
-    bound = api.resolve(spec, df)
-    # titles and labels come from a model: never hand them to a LaTeX process
-    with matplotlib.rc_context({"text.usetex": False}):
-        fig = render(bound, build_plot_frame(bound))
-        try:
-            box = fig.get_tightbbox()  # inches; bbox_inches="tight" adds a margin
-            dpi = _clamp_dpi(dpi, box.width + 0.25, box.height + 0.25)
-            if dpi < MIN_DPI:
-                raise _Refused(
-                    "IMAGE_TOO_LARGE", "the drawn figure does not fit in the pixel limit",
-                    hint="shorten titles and labels, or use fewer facets or more "
-                         "facet columns", path="style")
-            fig.set_dpi(dpi)
-            buf = io.BytesIO()
-            fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight",
-                        transparent=spec.output.transparent)
-            return buf.getvalue()
-        finally:
-            close(fig)
-
-
 def _shorten(value: Any) -> Any:
     if isinstance(value, str) and len(value) > _MAX_TEXT:
         return value[:_MAX_TEXT] + "…"
@@ -513,8 +456,8 @@ def create_server(
             if spec is None or errors:
                 # the data errors too, so one round of repair can fix them all
                 return _failure(_validate(contract, df))
-            data = _png(spec, df)
-            width, height = struct.unpack(">II", data[16:24])
+            data = bounded_png(spec, df)
+            width, height = png_size(data)
             return _result(
                 ImageContent(type="image", data=base64.b64encode(data).decode("ascii"),
                              mime_type="image/png"),

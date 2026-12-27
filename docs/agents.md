@@ -104,6 +104,83 @@ result.history   # the errors from each attempt
 `fix(spec, errors)` receives the contract that failed and the errors already
 serialized to dicts, ready to drop into a prompt, and returns the next contract.
 
+## 4. Let it see the chart
+
+A contract can be valid and still draw labels on top of each other. `preview`
+draws it for a model to look at:
+
+```python
+shown = agent.preview(spec, df)
+
+shown.png               # PNG bytes
+shown.to_anthropic()    # image block for Anthropic's Messages API
+shown.to_openai()       # image block for OpenAI's Chat Completions
+shown.to_openai(api="responses")    # the same for OpenAI's Responses API
+```
+
+The blocks are plain dicts for the `content` list of a user message; `jsonplot`
+does not depend on either SDK. OpenAI's two APIs spell the block differently and
+each one rejects the other's, so name the one you call. The default is Chat
+Completions because most OpenAI-compatible servers speak it.
+
+The image is at most 2000 px per side and 4 million pixels, whatever `figsize`
+and `dpi` say. The rest of `output` is ignored: nothing is written to
+`output.path`, the model does not have to ask for `base64`, and the background
+is opaque even with `transparent`.
+
+`repair` can ask for that look once the contract validates:
+
+```python
+import json
+import anthropic
+
+client = anthropic.Anthropic()
+
+def look(spec, preview):
+    reply = client.messages.create(
+        model=MODEL, max_tokens=4000,
+        system=jp.contract(df),     # or it will guess the option names
+        messages=[{"role": "user", "content": [
+            preview.to_anthropic(),
+            {"type": "text", "text":
+                f"This chart was drawn from the contract {json.dumps(spec)}. "
+                "If it is readable, answer only OK. If labels overlap or the "
+                "legend hides data, answer only with the corrected JSON."},
+        ]}],
+    )
+    text = "".join(b.text for b in reply.content if b.type == "text").strip()
+    return None if text == "OK" else text
+
+result = agent.repair(spec, df, fix=my_model_call, review=look, max_reviews=1)
+result.spec       # the contract that was drawn
+result.reviews    # one entry per round: .outcome, .spec, .history, .error
+```
+
+`review(spec, preview)` **accepts** by returning `None` or an equivalent
+contract. Anything else is a corrected contract, as a dict or JSON text, and is
+validated like the first one, with up to `max_attempts` calls to `fix`.
+
+| `outcome` | What happened |
+| --- | --- |
+| `accepted` | the chart was kept as shown |
+| `corrected` | the returned contract replaced the previous one |
+| `discarded` | the returned contract did not validate, or could not be drawn; the last valid one was kept |
+| `not_previewed` | the preview could not be drawn, for instance because it does not fit the size limit; `review` was not called |
+
+Every outcome but `corrected` ends the review, and so does `max_reviews`. A
+correction from the last round is validated and drawn, but nobody looks at it
+again. `result.attempts` and `result.history` are still about the original
+contract. Only the final chart is written to `output.path`.
+
+!!! warning "What it is not for"
+
+    Looking helps with what is visible: overlapping labels, a legend over the
+    data. It does not check that the numbers are right; a chart of the wrong
+    column can look perfect. Use `jp.build_frame(spec, df)` to see the data
+    being drawn. Each round also costs one more model call, with an image in it,
+    plus any calls to `fix`. Whether it improves the results has not been
+    measured: the figures below do not include it.
+
 ## Without writing the loop
 
 An agent that speaks MCP — Claude Code, Claude Desktop, an editor — needs no

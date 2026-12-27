@@ -4,6 +4,17 @@ All notable changes to `jsonplot` are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `agent.preview(spec, df)`: the chart as a size-limited PNG, with
+  `.to_anthropic()` and `.to_openai()` to put it in a message to a model. It
+  writes no file and needs neither SDK.
+- `agent.repair(..., review=..., max_reviews=1)`: an optional visual review once
+  the contract validates. `RepairResult.reviews` says what each round did.
+  Without `review` nothing changes.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

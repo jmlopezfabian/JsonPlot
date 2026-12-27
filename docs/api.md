@@ -27,7 +27,7 @@ root: `import jsonplot as jp`.
 
 ::: jsonplot.agent
     options:
-      members: [context, columns, repair, RepairResult, errors_as_json]
+      members: [context, columns, preview, Preview, repair, RepairResult, Review, errors_as_json]
 
 ## Errors
 

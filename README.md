@@ -1,12 +1,26 @@
 # JsonPlot
 
-A JSON contract and a `DataFrame` go in; a matplotlib figure comes out.
+[![PyPI version](https://img.shields.io/pypi/v/jsonplot)](https://pypi.org/project/jsonplot/)
+[![Python versions](https://img.shields.io/pypi/pyversions/jsonplot)](https://pypi.org/project/jsonplot/)
+[![Tests](https://github.com/jmlopezfabian/JsonPlot/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jmlopezfabian/JsonPlot/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/pypi/l/jsonplot)](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE)
+
+Charts for LLM agents: a JSON contract and a `DataFrame` go in; a matplotlib figure comes out.
 
 **[Documentation →](https://jmlopezfabian.github.io/JsonPlot/)** · [gallery](https://jmlopezfabian.github.io/JsonPlot/gallery/) · [dashboards](https://jmlopezfabian.github.io/JsonPlot/dashboard/) · [the contract](https://jmlopezfabian.github.io/JsonPlot/CONTRACT/) · [agents](https://jmlopezfabian.github.io/JsonPlot/agents/) · [what pays the rent](https://jmlopezfabian.github.io/JsonPlot/blog/paying-the-rent/)
 
+```bash
+pip install jsonplot
+```
+
 ```python
+import pandas as pd
 import jsonplot as jp
 
+df = pd.DataFrame({
+    "region": ["North", "South", "East", "Central"],
+    "revenue": [652_000, 487_000, 412_000, 390_000],
+})
 spec = {
     "viz_type": "bar",
     "x_axis": "region",
@@ -15,13 +29,15 @@ spec = {
     "title": "Revenue by region",
 }
 fig = jp.plot(spec, df)
+fig.savefig("chart.png", bbox_inches="tight")
 ```
 
 ![Bar chart of revenue by region, drawn from the contract above](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/hero.png)
 
 The same kind of contract also draws [interactive charts](#interactive-charts)
 and [whole dashboards](#dashboards), and an [MCP server](#mcp-server) lets an
-agent use it on your files.
+agent use it on your files. The model can also
+[look at the chart it drew, and correct it](#the-model-can-see-its-own-chart).
 
 Built for contracts written by an agent: a spec can be validated before anything
 is drawn, and failures come back as structured objects (`code`, `path`, `hint`,
@@ -51,6 +67,47 @@ pip install "jsonplot[seaborn,streamlit]"  # with the optional extras
 ```
 
 Add `mcp` for the [MCP server](#mcp-server). From a clone of the repository, `uv sync` installs everything the tests need.
+
+## The model can see its own chart
+
+A contract can be valid and still draw a chart nobody can read:
+
+```json
+{"viz_type": "bar", "x_axis": "date", "y_axis": "revenue", "group_by": "region",
+ "agg": "sum", "time_unit": "month", "title": "Revenue by month and region",
+ "annotate": true, "figsize": [4, 3]}
+```
+
+**Before**
+
+![A small bar chart where the value labels and the months overlap until they cannot be read](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/review_before.png)
+
+From 0.3, `agent.repair` can show the drawn chart to a model once the contract
+validates. DeepSeek (`deepseek-flash`) looked at that one and answered with
+`"figsize": [16, 7]`, `"legend": "right"` and `"annotate": false`:
+
+**After**
+
+![The same data in a wider chart, with every month readable and the legend at the right](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/review_after.png)
+
+```python
+from jsonplot import agent
+
+result = agent.repair(spec, df, fix=my_model_call, review=look)
+result.spec       # the contract that was drawn
+result.reviews    # what the review did: accepted, corrected, discarded...
+```
+
+`look(spec, preview)` is your own call to a vision model: `preview.to_openai()` and
+`preview.to_anthropic()` are the image, ready for the message. It returns `None`
+to accept the chart, or a corrected contract, which is validated like any other;
+if it fails, the last valid one is kept. There is
+[a complete `look`](https://jmlopezfabian.github.io/JsonPlot/agents/#4-let-it-see-the-chart)
+in the guide.
+
+That is one example, not a benchmark: whether the review improves results in
+general has not been measured. It helps with what is visible, it does not check
+that the numbers are right, and each round costs one more model call with an image.
 
 ## Three dialects
 
