@@ -14,6 +14,7 @@ import matplotlib
 import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 from matplotlib.text import Text
 from matplotlib.ticker import FuncFormatter
 
@@ -36,6 +37,19 @@ import matplotlib.pyplot as plt  # noqa: E402
 LEGEND_INLINE_MAX = 4
 #: Past this magnitude the axis switches to compact notation (12k, 3.4M).
 COMPACT_ABOVE = 10_000
+
+
+class ChartFigure(Figure):
+    """A Figure that `savefig` does not crop.
+
+    The title sits on the top edge and a legend at the right is outside the
+    canvas, so the file has to be fitted to what was drawn, as every output of
+    this package already is. Pass `bbox_inches=None` for the exact canvas.
+    """
+
+    def savefig(self, fname, **kwargs):
+        kwargs.setdefault("bbox_inches", "tight")
+        return super().savefig(fname, **kwargs)
 
 
 def render(bound: BoundSpec, pf: pd.DataFrame):
@@ -139,7 +153,7 @@ def facet_columns(facet, n: int) -> int:
 
 def _make_axes(style, facets, bound):
     if not facets:
-        fig, ax = plt.subplots(figsize=style.figsize)
+        fig, ax = plt.subplots(figsize=style.figsize, FigureClass=ChartFigure)
         return fig, [ax]
 
     facet_ch = bound.spec.encoding.facet
@@ -152,7 +166,7 @@ def _make_axes(style, facets, bound):
         sharex, sharey = sharey, sharex
     fig, grid = plt.subplots(
         nrows, ncols, figsize=(w, h * nrows / max(1, min(2, nrows))),
-        sharex=sharex, sharey=sharey, squeeze=False,
+        sharex=sharex, sharey=sharey, squeeze=False, FigureClass=ChartFigure,
     )
     flat = list(grid.ravel())
     for ax in flat[len(facets):]:

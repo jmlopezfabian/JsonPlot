@@ -5,7 +5,9 @@ any matplotlib version bump and never says what actually went wrong.
 """
 
 import base64
+import io
 
+import matplotlib.pyplot as plt
 import pytest
 from matplotlib.figure import Figure
 
@@ -134,3 +136,30 @@ def test_an_invalid_contract_never_reaches_matplotlib(df):
                  "agg": "sum"}, df)
     assert exc.value.errors[0].code == Code.COLUMN_NOT_FOUND
     assert exc.value.to_list()[0]["path"] == "encoding.x.field"
+
+
+def _saved(fig, **kwargs):
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format="png", dpi=100, **kwargs)
+    return plt.imread(io.BytesIO(buffer.getvalue()))
+
+
+@pytest.mark.parametrize("extra", [
+    {"title": "Revenue by region"},
+    {"group_by": "channel", "legend": "right"},
+    {"title": "Revenue by region", "figsize": [4, 3]},
+    {"title": "Revenue by region", "facet": "channel", "legend": "right"},
+])
+def test_a_plain_savefig_cuts_nothing_off(df, extra):
+    fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue",
+                   "agg": "sum", **extra}, df)
+    image = _saved(fig)
+    for edge in (image[0], image[-1], image[:, 0], image[:, -1]):
+        assert (edge == image[0, 0]).all(), "something is drawn on the edge of the file"
+    assert (image == _saved(fig, bbox_inches="tight")).all()
+
+
+def test_the_exact_canvas_can_still_be_asked_for(df):
+    fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue",
+                   "agg": "sum", "figsize": [5, 3]}, df)
+    assert _saved(fig, bbox_inches=None).shape[:2] == (300, 500)
