@@ -52,8 +52,10 @@ class ChartFigure(Figure):
 
     The title sits on the top edge and a legend at the right is outside the
     canvas, so the image is fitted to what was drawn, as every output of this
-    package already is. Pass `bbox_inches=None` for the exact canvas. Raw pixels,
-    animations and `PdfPages` get the exact canvas too.
+    package already is. Pass `bbox_inches=None` for the exact canvas, for
+    instance when saving the frames of a video one by one: each would otherwise
+    be fitted to its own content. Raw pixels are always the exact canvas, and
+    matplotlib's animations and `PdfPages` work as with any other figure.
     """
 
     def savefig(self, fname, **kwargs):
