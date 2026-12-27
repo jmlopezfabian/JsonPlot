@@ -238,6 +238,31 @@ def test_raw_pixels_keep_the_size_of_the_canvas(df, tmp_path):
         fig.savefig(buffer := io.BytesIO(), dpi=100)
     assert {(tmp_path / "a.raw").stat().st_size, (tmp_path / "b").stat().st_size,
             len(buffer.getvalue())} == {400 * 300 * 4}
+    with plt.rc_context({"savefig.bbox": "tight"}):
+        fig.savefig(buffer := io.BytesIO(), format="rgba", dpi=100)
+    assert len(buffer.getvalue()) == 400 * 300 * 4
+
+
+def test_a_movie_writer_from_elsewhere_gets_the_exact_canvas(df, tmp_path):
+    class Writer(PillowWriter):
+        def grab_frame(self, **kwargs):
+            self.fig.savefig(buffer := io.BytesIO(), format="png", dpi=self.dpi, **kwargs)
+            self._frames.append(Image.open(buffer).convert("RGB"))
+
+    fig = jp.plot(SMALL, df)
+    FuncAnimation(fig, lambda i: fig.axes[0].set_ylabel("revenue\n" * i), frames=2).save(
+        tmp_path / "chart.gif", writer=(writer := Writer(fps=2)), dpi=100)
+    assert {frame.size for frame in writer._frames} == {(400, 300)}
+
+
+def test_the_save_button_of_a_window_is_fitted(df, tmp_path):
+    """Its code calls savefig from the module of the GUI backend."""
+    fig = jp.plot(SMALL, df)
+    exec("fig.savefig(path, dpi=100)",
+         {"__name__": "matplotlib.backends.backend_qt", "fig": fig,
+          "path": tmp_path / "chart.png"})
+    assert (plt.imread(tmp_path / "chart.png").shape
+            == _saved(fig, bbox_inches="tight").shape)
 
 
 @pytest.mark.parametrize("backend", ["pdf", "pgf"])

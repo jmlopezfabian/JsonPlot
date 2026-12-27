@@ -42,7 +42,9 @@ COMPACT_ABOVE = 10_000
 
 
 #: Who calls `savefig` for a frame or a page, and counts on the size of the canvas.
-_CANVAS_CALLERS = ("matplotlib.animation", "matplotlib.backends.")
+#: Not all of `matplotlib.backends`: the save button of a window is there too.
+_CANVAS_CALLERS = ("matplotlib.animation", "matplotlib.backends.backend_pdf",
+                   "matplotlib.backends.backend_pgf")
 
 
 class ChartFigure(Figure):
@@ -56,16 +58,22 @@ class ChartFigure(Figure):
 
     def savefig(self, fname, **kwargs):
         if "bbox_inches" not in kwargs:
-            # who is asking, because what they pass looks the same: an embedded
-            # animation saves each frame as a png to a buffer, like anyone would
-            caller = sys._getframe(1).f_globals.get("__name__", "")
-            if not caller.startswith(_CANVAS_CALLERS) and not _is_raw(fname, kwargs):
+            if _is_raw(fname, kwargs):
+                kwargs["bbox_inches"] = None
+            elif not self._is_a_frame_or_page(sys._getframe(1)):
                 kwargs["bbox_inches"] = "tight"
-        elif kwargs["bbox_inches"] is None:
+        if kwargs.get("bbox_inches", "") is None:
             # to matplotlib None means "whatever rcParams says", which may be tight
             with matplotlib.rc_context({"savefig.bbox": None}):
                 return super().savefig(fname, **kwargs)
         return super().savefig(fname, **kwargs)
+
+    def _is_a_frame_or_page(self, caller) -> bool:
+        """Told by who is asking, because what they pass looks the same: an embedded
+        animation saves each frame as a png to a buffer, like anyone would."""
+        # `Animation.save` marks the canvas, whoever wrote the movie writer
+        return (getattr(self.canvas, "_is_saving", False)
+                or caller.f_globals.get("__name__") in _CANVAS_CALLERS)
 
 
 def _is_raw(fname, kwargs: dict) -> bool:
