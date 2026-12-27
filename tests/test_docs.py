@@ -124,7 +124,8 @@ def _meaning(spec, df):
 
 
 def test_each_image_is_drawn_from_the_contract_above_it():
-    drawn = runpy.run_path(str(ROOT / "scripts" / "gen_images.py"))["SINGLE"]
+    script = runpy.run_path(str(ROOT / "scripts" / "gen_images.py"))
+    drawn = script["SINGLE"] | script["REVIEW"]
     df = sales(500)
     compared = set()
     for page in PAGES:
@@ -151,6 +152,7 @@ def test_each_image_is_drawn_from_the_contract_above_it():
     assert compared >= {(p, i) for p in pages for i in ("hero", "dialect", "layers", "horizontal")
                         if f"{i}.png" in next(x for x in PAGES if x.name == p).read_text()}
     assert ("index.md", "hero") in compared
+    assert ("README.md", "review_before") in compared
 
 
 def test_every_gallery_chart_has_a_title():

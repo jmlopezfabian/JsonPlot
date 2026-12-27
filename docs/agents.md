@@ -139,6 +139,7 @@ client = anthropic.Anthropic()
 def look(spec, preview):
     reply = client.messages.create(
         model=MODEL, max_tokens=4000,
+        system=jp.contract(df),     # or it will guess the option names
         messages=[{"role": "user", "content": [
             preview.to_anthropic(),
             {"type": "text", "text":

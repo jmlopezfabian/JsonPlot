@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "examples"))
 
 import jsonplot as jp  # noqa: E402
+from jsonplot import agent  # noqa: E402
 from gallery import CONTRACTS  # noqa: E402
 from sample_data import sales  # noqa: E402
 
@@ -53,6 +54,18 @@ SINGLE = {
     "layers": CONTRACTS["15_layers"],
     "heatmap": CONTRACTS["13_heatmap"],
     "dark": {**CONTRACTS["05_time_series"], "theme": "dark"},
+}
+
+#: The README's visual review, at the size each contract asks for. The second is
+#: what `deepseek-flash` answered when `agent.repair` showed it the first.
+CROWDED = {
+    "viz_type": "bar", "x_axis": "date", "y_axis": "revenue", "group_by": "region",
+    "agg": "sum", "time_unit": "month", "title": "Revenue by month and region",
+    "annotate": True, "figsize": [4, 3],
+}
+REVIEW = {
+    "review_before": CROWDED,
+    "review_after": {**CROWDED, "annotate": False, "figsize": [16, 7], "legend": "right"},
 }
 
 #: The chart types at a glance, left to right and top to bottom.
@@ -97,6 +110,10 @@ def charts() -> None:
     df = sales()
     for name, contract in SINGLE.items():
         save(drawn(contract, df, (8, 4.2), 120), name)
+    for name, contract in REVIEW.items():
+        image = Image.open(io.BytesIO(agent.preview(contract, df).png)).convert("RGB")
+        image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+        save(image, name)
     save(sheet(df), "chart_types")
 
 
