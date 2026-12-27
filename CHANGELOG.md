@@ -17,10 +17,9 @@ All notable changes to `jsonplot` are listed here. The format follows
 
 ### Changed
 
-- `savefig` on a figure from `jp.plot`, to a path or a buffer in memory, fits the
-  image to what was drawn, as the other outputs already did, so its size in
-  pixels is no longer exactly `figsize` times `dpi`. `bbox_inches=None` gives the
-  exact canvas. Animations, `PdfPages` and raw pixels are not affected.
+- `savefig` on a figure from `jp.plot` fits the image to what was drawn, as the
+  other outputs already did, so its size in pixels is no longer exactly `figsize`
+  times `dpi`. `bbox_inches=None` gives the exact canvas. Animations, `PdfPages` and raw pixels are not affected.
 - The figure is a `Figure` subclass, so opening one that was pickled needs
   `jsonplot` installed.
 

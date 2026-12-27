@@ -6,6 +6,7 @@ any matplotlib version bump and never says what actually went wrong.
 
 import base64
 import io
+import re
 
 import matplotlib.pyplot as plt
 import pytest
@@ -192,6 +193,41 @@ def test_animation_frames_keep_the_size_of_the_canvas(df, tmp_path, writer, by_h
         FuncAnimation(fig, update, frames=2).save(out, writer=writer, dpi=100)
     images = [out] if out.suffix == ".gif" else list(tmp_path.rglob("*.png"))
     assert images and {Image.open(f).size for f in images} == {(400, 300)}
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_embedded_animation_frames_keep_the_size_of_the_canvas(df, tmp_path, by_hand):
+    fig = jp.plot(SMALL, df)
+
+    def update(i):
+        fig.axes[0].set_ylabel("revenue\n" * i)
+
+    if by_hand:
+        writer = HTMLWriter(fps=2, embed_frames=True)
+        with writer.saving(fig, tmp_path / "chart.html", dpi=fig.dpi):
+            for i in range(2):
+                update(i)
+                writer.grab_frame()
+        page = (tmp_path / "chart.html").read_text()
+    else:
+        page = FuncAnimation(fig, update, frames=2).to_jshtml()
+    frames = re.findall(r'data:image/png;base64,([^"]+)"', page)
+    sizes = {Image.open(io.BytesIO(base64.b64decode(f.replace("\\\n", "")))).size
+             for f in frames}
+    assert len(frames) == 2 and sizes == {(4 * fig.dpi, 3 * fig.dpi)}
+
+
+def test_every_way_of_saving_one_image_is_fitted(df, tmp_path):
+    fig = jp.plot(SMALL, df)
+    whole = _saved(fig, bbox_inches="tight").shape
+    fig.savefig(tmp_path / "path.png", dpi=100)
+    fig.savefig(tmp_path / "backend.png", dpi=100, backend="agg")
+    with open(tmp_path / "open.png", "wb") as file:
+        fig.savefig(file, dpi=100)
+    plt.figure(fig.number)
+    plt.savefig(tmp_path / "pyplot.png", dpi=100)
+    saved = list(tmp_path.glob("*.png"))
+    assert len(saved) == 4 and {plt.imread(f).shape for f in saved} == {whole}
 
 
 def test_raw_pixels_keep_the_size_of_the_canvas(df, tmp_path):

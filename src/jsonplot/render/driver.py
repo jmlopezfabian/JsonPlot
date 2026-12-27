@@ -10,6 +10,7 @@ import base64
 import io
 import math
 import os
+import sys
 
 import matplotlib
 import matplotlib.dates as mdates
@@ -40,18 +41,25 @@ LEGEND_INLINE_MAX = 4
 COMPACT_ABOVE = 10_000
 
 
+#: Who calls `savefig` for a frame or a page, and counts on the size of the canvas.
+_CANVAS_CALLERS = ("matplotlib.animation", "matplotlib.backends.")
+
+
 class ChartFigure(Figure):
     """A Figure that `savefig` does not crop.
 
     The title sits on the top edge and a legend at the right is outside the
-    canvas, so an image saved to a path or to a buffer in memory is fitted to
-    what was drawn, as every output of this package already is. Pass
-    `bbox_inches=None` for the exact canvas.
+    canvas, so the image is fitted to what was drawn, as every output of this
+    package already is. Pass `bbox_inches=None` for the exact canvas. Raw pixels,
+    animations and `PdfPages` get the exact canvas too.
     """
 
     def savefig(self, fname, **kwargs):
         if "bbox_inches" not in kwargs:
-            if _is_an_image(fname, kwargs):
+            # who is asking, because what they pass looks the same: an embedded
+            # animation saves each frame as a png to a buffer, like anyone would
+            caller = sys._getframe(1).f_globals.get("__name__", "")
+            if not caller.startswith(_CANVAS_CALLERS) and not _is_raw(fname, kwargs):
                 kwargs["bbox_inches"] = "tight"
         elif kwargs["bbox_inches"] is None:
             # to matplotlib None means "whatever rcParams says", which may be tight
@@ -60,18 +68,12 @@ class ChartFigure(Figure):
         return super().savefig(fname, **kwargs)
 
 
-def _is_an_image(fname, kwargs: dict) -> bool:
-    """Whether a person is saving one image, not matplotlib a frame or a page.
-
-    Movie writers and `PdfPages` call `savefig` too, and count on the size of the
-    canvas. They write to open files, pipes or objects of their own, or else ask
-    for raw pixels or name the backend. Raw pixels carry no size of their own.
-    """
-    if not isinstance(fname, (str, os.PathLike, io.BytesIO, io.StringIO)):
-        return False
-    suffix = "" if isinstance(fname, io.IOBase) else os.path.splitext(os.fspath(fname))[1]
+def _is_raw(fname, kwargs: dict) -> bool:
+    """Raw pixels carry no size of their own: whoever reads them has to know it."""
+    suffix = (os.path.splitext(os.fspath(fname))[1]
+              if isinstance(fname, (str, os.PathLike)) else "")
     form = kwargs.get("format") or suffix[1:] or matplotlib.rcParams["savefig.format"]
-    return form.lower() not in ("raw", "rgba") and kwargs.get("backend") is None
+    return form.lower() in ("raw", "rgba")
 
 
 def render(bound: BoundSpec, pf: pd.DataFrame):
