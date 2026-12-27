@@ -48,7 +48,16 @@ class ChartFigure(Figure):
     """
 
     def savefig(self, fname, **kwargs):
-        kwargs.setdefault("bbox_inches", "tight")
+        # an animation needs every frame at the size of the canvas. `Animation.save`
+        # marks the canvas; a movie writer used by hand only shows in the raw format
+        frame = (getattr(self.canvas, "_is_saving", False)
+                 or kwargs.get("format") in ("rgba", "raw"))
+        if not frame:
+            kwargs.setdefault("bbox_inches", "tight")
+        if kwargs.get("bbox_inches") is None:
+            # to matplotlib None means "whatever rcParams says", which may be tight
+            with matplotlib.rc_context({"savefig.bbox": None}):
+                return super().savefig(fname, **kwargs)
         return super().savefig(fname, **kwargs)
 
 

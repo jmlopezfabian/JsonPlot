@@ -9,7 +9,9 @@ import io
 
 import matplotlib.pyplot as plt
 import pytest
+from matplotlib.animation import FuncAnimation, HTMLWriter, PillowWriter
 from matplotlib.figure import Figure
+from PIL import Image
 
 import jsonplot as jp
 from jsonplot.binding.errors import Code, SpecErrorGroup
@@ -163,3 +165,30 @@ def test_the_exact_canvas_can_still_be_asked_for(df):
     fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue",
                    "agg": "sum", "figsize": [5, 3]}, df)
     assert _saved(fig, bbox_inches=None).shape[:2] == (300, 500)
+    with plt.rc_context({"savefig.bbox": "tight"}):
+        assert _saved(fig, bbox_inches=None).shape[:2] == (300, 500)
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_animation_frames_keep_the_size_of_the_canvas(df, tmp_path, by_hand):
+    fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+                   "title": "Revenue", "figsize": [4, 3]}, df)
+    out, writer = tmp_path / "chart.gif", PillowWriter(fps=2)
+    if by_hand:
+        with writer.saving(fig, out, dpi=100):
+            for _ in range(2):
+                writer.grab_frame()
+    else:
+        FuncAnimation(fig, lambda i: fig.axes[0].patches[i].set_alpha(0.5), frames=2).save(
+            out, writer=writer, dpi=100)
+    assert Image.open(out).size == (400, 300)
+
+
+def test_animation_frames_saved_as_png_keep_the_size_of_the_canvas(df, tmp_path):
+    fig = jp.plot({"viz_type": "bar", "x_axis": "region", "y_axis": "revenue", "agg": "sum",
+                   "title": "Revenue", "figsize": [4, 3]}, df)
+    FuncAnimation(fig, lambda i: fig.axes[0].patches[i].set_alpha(0.5), frames=2).save(
+        tmp_path / "chart.html", writer=HTMLWriter(fps=2), dpi=100)
+    frames = list(tmp_path.rglob("*.png"))
+    assert len(frames) == 2
+    assert {Image.open(f).size for f in frames} == {(400, 300)}
