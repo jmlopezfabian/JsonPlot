@@ -15,6 +15,21 @@ All notable changes to `jsonplot` are listed here. The format follows
   the contract validates. `RepairResult.reviews` says what each round did.
   Without `review` nothing changes.
 
+### Changed
+
+- `savefig` on a figure from `jp.plot` fits the image to what was drawn, as the
+  other outputs already did, so its size in pixels is no longer exactly `figsize`
+  times `dpi`. `bbox_inches=None` gives the exact canvas; pass it when you
+  save the frames of a video yourself or in a movie writer of your own.
+  Matplotlib's animations, `PdfPages` and raw pixels are not affected.
+- The figure is a `Figure` subclass, so opening one that was pickled needs
+  `jsonplot` installed.
+
+### Fixed
+
+- `jp.plot(spec, df).savefig("chart.png")` shaved the top of the title and cut
+  off a legend placed at the right.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
