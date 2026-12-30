@@ -46,7 +46,7 @@ spec = {
     "title": "Revenue by region",
 }
 fig = jp.plot(spec, df)
-fig.savefig("chart.png", bbox_inches="tight")
+fig.savefig("chart.png")
 
 # a wrong contract is a list of errors, and nothing is drawn
 for error in jp.validate({**spec, "y_axis": "revenu"}, df):
