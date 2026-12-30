@@ -62,6 +62,14 @@ The recorded ablation is of the 0.1 briefing on dataset v1, and `evals ablation`
 reads that one unless told otherwise. It has not been re-run for 0.2: seventeen
 conditions of 144 requests is hours of model time.
 
+## Against matplotlib code
+
+`uv run evals benchmark` scores the same requests answered with matplotlib code.
+It reads what that code drew from `runs/v2-matplotlib` and runs none of it.
+`--live` asks Ollama for missing answers and `--execute` runs the recorded code
+again; both run code in a sandbox and need macOS. The results and their limits
+are in `docs/benchmark.md`.
+
 ## Tracing to Langfuse
 
 Off unless `--trace` is passed; keys sitting in a shell are not a request to

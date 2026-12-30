@@ -83,7 +83,25 @@ def main(argv: list[str] | None = None) -> int:
                      help="significance level (default: 0.05 split over the number "
                           "of sections compared)")
 
+    bench = sub.add_parser("benchmark",
+                           help="contracts against model-written matplotlib code")
+    bench.add_argument("--model", nargs="*",
+                       default=["qwen2.5:7b-instruct", "gemma4:e4b"])
+    bench.add_argument("--items", nargs="*", help="only these item ids")
+    how = bench.add_mutually_exclusive_group()
+    how.add_argument("--live", action="store_true",
+                     help="ask ollama for missing answers and run them, sandboxed")
+    how.add_argument("--execute", action="store_true",
+                     help="run the recorded code again, sandboxed (macOS only)")
+    bench.add_argument("--images", type=Path, help="with --live or --execute, keep "
+                                                   "the rendered figures here")
+    bench.add_argument("--out", type=Path, help="write the per-item verdicts as JSON")
+
     args = ap.parse_args(argv)
+    if args.command == "benchmark":
+        from .mpl import bench as benchmark
+
+        return benchmark.main(args)
     if args.command == "gate":
         return _gate(args)
     if args.command == "ablation":
