@@ -22,6 +22,8 @@ class Completion:
     input_tokens: int | None
     output_tokens: int | None
     seconds: float
+    #: `length` when the window filled up before the answer was finished
+    done_reason: str | None = None
 
 
 class Provider(Protocol):
@@ -48,19 +50,26 @@ class Ollama:
     CONTEXT = 8192
 
     def __init__(self, model: str, url: str = OLLAMA, timeout: int = 180,
-                 num_ctx: int = CONTEXT):
+                 num_ctx: int = CONTEXT, format: str | None = "json",
+                 think: bool | None = None):
         self.model = model
         self.url = url
         self.timeout = timeout
-        self.params = {"format": "json", "temperature": 0, "num_ctx": num_ctx}
+        self.params = {"format": format, "temperature": 0, "num_ctx": num_ctx}
+        # only what was asked for: these are part of the recording key
+        if format is None:
+            del self.params["format"]
+        if think is not None:
+            self.params["think"] = think
 
     def complete(self, system: str, user: str) -> Completion:
+        extra = {k: self.params[k] for k in ("format", "think") if k in self.params}
         payload = json.dumps({
+            **extra,
             "model": self.model,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
             "stream": False,
-            "format": self.params["format"],
             "options": {"temperature": self.params["temperature"],
                         "num_ctx": self.params["num_ctx"]},
         }).encode()
@@ -77,6 +86,7 @@ class Ollama:
             input_tokens=body.get("prompt_eval_count"),
             output_tokens=body.get("eval_count"),
             seconds=time.perf_counter() - started,
+            done_reason=body.get("done_reason"),
         )
 
 

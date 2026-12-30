@@ -65,6 +65,7 @@ nav:
   - Measured:
       - Does the contract help?: evals.md
       - What pays the rent: blog/paying-the-rent.md
+      - Against matplotlib code: benchmark.md
   - Reference:
       - Python API: api.md
       - Errors: errors.md

@@ -34,6 +34,7 @@ class Record:
     output_tokens: int | None
     seconds: float
     recorded_at: str
+    done_reason: str | None = None
 
     @property
     def key(self) -> tuple[str, str, int]:
