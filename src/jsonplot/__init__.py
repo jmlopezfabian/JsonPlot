@@ -13,7 +13,7 @@ from .spec.capabilities import Capability
 from .spec.models import Spec
 from .spec.schema import capability_summary, json_schema, tool_definition
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Capability", "Code", "RenderContext", "Renderer", "Spec", "SpecError",
