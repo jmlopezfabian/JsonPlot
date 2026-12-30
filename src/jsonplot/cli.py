@@ -6,6 +6,7 @@
     jsonplot describe data.csv
     jsonplot contract data.csv -o docs/CONTRACT.md
     jsonplot schema
+    jsonplot mcp --root data/
 """
 
 from __future__ import annotations
@@ -120,7 +121,24 @@ def _vega_lite(spec: dict, df: pd.DataFrame, out: str | None) -> int:
     return 0
 
 
+def _mcp(argv: list[str]) -> int:
+    """`jsonplot mcp` is `jsonplot-mcp`: MCP registry clients can only launch
+    the command named after the package."""
+    try:
+        from . import mcp
+    except ModuleNotFoundError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    mcp.main(argv, prog="jsonplot mcp")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["mcp"]:
+        # before argparse: the server has its own parser, with its own --help
+        return _mcp(argv[1:])
+
     parser = argparse.ArgumentParser(prog="jsonplot", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -158,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("schema", help="print the contract's JSON Schema")
     sub.add_parser("types", help="available chart types and backends")
+    # only for the list of commands: `_mcp` has already taken it
+    sub.add_parser("mcp", help="run the MCP server (needs jsonplot[mcp])")
 
     args = parser.parse_args(argv)
 

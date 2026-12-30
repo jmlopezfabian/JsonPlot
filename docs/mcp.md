@@ -11,7 +11,7 @@ plotting code, and gets the picture back in the conversation.
 uv tool install "jsonplot[mcp]"   # puts jsonplot-mcp on your PATH
 ```
 
-With pip, `pip install "jsonplot[mcp]"`. Parquet support comes with it; add `seaborn`
+With pip, `pip install "jsonplot[mcp]"`. `jsonplot mcp` starts the same server. Parquet support comes with it; add `seaborn`
 for that backend. The server needs version 2.1 or later of the
 [`mcp` Python SDK](https://github.com/modelcontextprotocol/python-sdk).
 

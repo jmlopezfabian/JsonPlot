@@ -14,6 +14,8 @@ All notable changes to `jsonplot` are listed here. The format follows
 - `agent.repair(..., review=..., max_reviews=1)`: an optional visual review once
   the contract validates. `RepairResult.reviews` says what each round did.
   Without `review` nothing changes.
+- `jsonplot mcp` starts the MCP server, like `jsonplot-mcp`. Clients of the MCP
+  registry can only run the command named after the package.
 
 ### Changed
 

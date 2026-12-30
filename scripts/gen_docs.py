@@ -94,7 +94,8 @@ def gallery() -> None:
 # The CLI page: argparse's own help, so a new flag documents itself
 # --------------------------------------------------------------------------
 
-COMMANDS = ["render", "vega-lite", "validate", "describe", "contract", "schema", "types"]
+COMMANDS = ["render", "vega-lite", "validate", "describe", "contract", "schema", "types",
+            "mcp"]
 
 
 def help_text(*argv: str) -> str:
