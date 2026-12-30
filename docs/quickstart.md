@@ -33,7 +33,7 @@ fig = jp.plot({
     "title": "Revenue by region",
 }, df)
 
-fig.savefig("chart.png", dpi=150, bbox_inches="tight")
+fig.savefig("chart.png", dpi=150)
 ```
 
 ![Bar chart of revenue by region](images/hero.png)

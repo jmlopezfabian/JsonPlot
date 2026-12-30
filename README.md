@@ -29,7 +29,7 @@ spec = {
     "title": "Revenue by region",
 }
 fig = jp.plot(spec, df)
-fig.savefig("chart.png", bbox_inches="tight")
+fig.savefig("chart.png")
 ```
 
 ![Bar chart of revenue by region, drawn from the contract above](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/hero.png)
@@ -82,7 +82,7 @@ A contract can be valid and still draw a chart nobody can read:
 
 ![A small bar chart where the value labels and the months overlap until they cannot be read](https://raw.githubusercontent.com/jmlopezfabian/JsonPlot/main/docs/images/review_before.png)
 
-From 0.3, `agent.repair` can show the drawn chart to a model once the contract
+`agent.repair` can show the drawn chart to a model once the contract
 validates. DeepSeek (`deepseek-flash`) looked at that one and answered with
 `"figsize": [16, 7]`, `"legend": "right"` and `"annotate": false`:
 
