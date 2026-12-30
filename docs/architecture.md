@@ -352,6 +352,32 @@ already knows, the page is built from the code. `.github/workflows/docs.yml`
 runs the tests and the snapshot check before it deploys, so the published site
 cannot describe a library that failed its own tests.
 
+## Working on it
+
+From a clone, `uv sync` installs everything the tests need.
+
+```bash
+uv run pytest
+uv run ruff check
+
+uv run python examples/gallery.py out/            # every chart type, as files
+uv run streamlit run examples/streamlit_app.py    # a live contract editor
+uv run streamlit run examples/dashboard_app.py    # a page from examples/dashboard.json
+
+uv sync --group docs
+uv run --group docs mkdocs serve                  # this site
+```
+
+A push to `main` deploys the site to GitHub Pages
+(`.github/workflows/docs.yml`), and the workflow refuses to deploy if
+`docs/CONTRACT.md` no longer matches what the code generates.
+
+The images in the README and the guides are committed. After a change to how
+charts look, `uv run python scripts/gen_images.py` draws them again;
+`uv run --with playwright python scripts/gen_images.py --screenshots` also
+photographs the example apps, in the Chrome you have installed.
+`uv run python scripts/gen_gif.py` rebuilds the README's GIF.
+
 ## Status
 
 Implemented: phases 01 through 07 of the plan. Outstanding: entry point

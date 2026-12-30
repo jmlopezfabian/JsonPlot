@@ -94,7 +94,8 @@ def test_every_embedded_image_is_committed():
                 path = (page.parent / target).resolve()
             assert path.exists(), f"{page.name} embeds {target}"
             used.add(path)
-    assert used == set((DOCS / "images").glob("*.png")), "an image nothing embeds"
+    images = {*(DOCS / "images").glob("*.png"), *(DOCS / "images").glob("*.gif")}
+    assert used == images, "an image nothing embeds"
 
 
 def test_the_contracts_in_the_guides_are_valid():
@@ -105,7 +106,8 @@ def test_the_contracts_in_the_guides_are_valid():
             continue
         text = page.read_text(encoding="utf-8")
         specs = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", text, re.S)]
-        specs += map(ast.literal_eval, re.findall(r"^page = (\{\n.*?^\})", text, re.S | re.M))
+        specs += map(ast.literal_eval, re.findall(
+            r"^(?:page = |spec = |fig = jp\.plot\()(\{\n.*?^\})", text, re.S | re.M))
         for spec in specs:
             if not isinstance(spec, dict):
                 continue
@@ -157,7 +159,7 @@ def test_each_image_is_drawn_from_the_contract_above_it():
     assert compared >= {(p, i) for p in pages for i in ("hero", "dialect", "layers", "horizontal")
                         if f"{i}.png" in next(x for x in PAGES if x.name == p).read_text()}
     assert ("index.md", "hero") in compared
-    assert ("README.md", "review_before") in compared
+    assert ("agents.md", "review_before") in compared
 
 
 def test_every_gallery_chart_has_a_title():

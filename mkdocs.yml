@@ -63,6 +63,7 @@ nav:
       - As an MCP server: mcp.md
       - A Pydantic AI agent: notebook.ipynb
   - Measured:
+      - Does the contract help?: evals.md
       - What pays the rent: blog/paying-the-rent.md
   - Reference:
       - Python API: api.md
