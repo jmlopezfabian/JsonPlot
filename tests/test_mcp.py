@@ -18,7 +18,7 @@ import pandas as pd  # noqa: E402
 from mcp.client import Client  # noqa: E402
 from mcp.client.stdio import StdioServerParameters, stdio_client  # noqa: E402
 
-from jsonplot import _image  # noqa: E402
+from jsonplot import _image, cli  # noqa: E402
 from jsonplot import mcp as server_module  # noqa: E402
 from jsonplot.mcp import create_server  # noqa: E402
 
@@ -289,6 +289,27 @@ def test_importing_jsonplot_does_not_need_mcp():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           check=True, timeout=60)
     assert "pip install 'jsonplot[mcp]'" in done.stdout
+
+
+def test_the_cli_starts_the_same_server(root, monkeypatch, capsys):
+    started = []
+    monkeypatch.setattr(server_module, "create_server", lambda roots, **kw: started.append(
+        (roots, kw)) or type("Server", (), {"run": lambda self, transport: None})())
+    assert cli.main(["mcp", "--root", str(root), "--max-file-mb", "1"]) == 0
+    assert started == [([str(root)], {"max_file_bytes": 1024 * 1024})]
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["mcp", "--help"])
+    assert stop.value.code == 0
+    assert "usage: jsonplot mcp" in capsys.readouterr().out
+
+
+def test_the_cli_says_what_to_install_without_the_sdk():
+    code = ("import sys; sys.modules['mcp'] = None\n"
+            "from jsonplot import cli\n"
+            "sys.exit(cli.main(['mcp']))\n")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 2
+    assert "pip install 'jsonplot[mcp]'" in done.stderr and "Traceback" not in done.stderr
 
 
 def test_nested_json_is_described(root):

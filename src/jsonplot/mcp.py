@@ -468,10 +468,10 @@ def create_server(
     return server
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Entry point of `jsonplot-mcp`."""
+def main(argv: list[str] | None = None, prog: str = "jsonplot-mcp") -> None:
+    """Entry point of `jsonplot-mcp`, and of `jsonplot mcp`."""
     parser = argparse.ArgumentParser(
-        prog="jsonplot-mcp",
+        prog=prog,
         description="MCP server (stdio) that draws charts from local data files.")
     parser.add_argument(
         "--root", action="append", metavar="DIR",
