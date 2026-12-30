@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "images" / "repair_loop.gif"
 
 MODEL = "qwen2.5:7b-instruct"
-ITEM = "sales.line_daily"
+ITEM = "weather.box_station_max"
 
 SIZE = (860, 500)
 INK, MUTED, LINE = "#1f2328", "#59636e", "#d1d9e0"
@@ -50,8 +50,9 @@ def mono(size: int = 14) -> ImageFont.FreeTypeFont:
     return font(size, "DejaVuSansMono")
 
 
-def exchange() -> tuple[str, dict, dict, list]:
-    """The request, the model's two answers and what was wrong with the first."""
+def exchange() -> tuple:
+    """The request, its DataFrame, the model's two answers and what was wrong
+    with the first."""
     item = next(i for i in dataset.load("v2").items if i.id == ITEM)
     store = Store.for_run("v2-baseline", MODEL)
     first, second = (json.loads(store.get(ITEM, "briefing+repair", turn).raw)
@@ -59,7 +60,7 @@ def exchange() -> tuple[str, dict, dict, list]:
     df = frames.load(item.frame)
     errors = jp.validate(first, df)
     assert errors and not jp.validate(second, df), "the recorded exchange no longer holds"
-    return item.request, first, second, errors
+    return item.request, df, first, second, errors
 
 
 def contract_lines(spec: dict) -> list[str]:
@@ -70,7 +71,10 @@ def contract_lines(spec: dict) -> list[str]:
         lines += [f"    {json.dumps(k)}: {json.dumps(v)}," for k, v in channel.items()]
         lines[-1] = lines[-1].rstrip(",") + "},"
     lines[-1] = lines[-1].rstrip(",") + "},"
-    lines.append(f' "style": {json.dumps(spec["style"])}}}')
+    rest = [f' {json.dumps(k)}: {json.dumps(v)},' for k, v in spec.items()
+            if k not in ("viz_type", "encoding")]
+    lines += rest
+    lines[-1] = lines[-1].rstrip(",") + "}"
     return lines
 
 
@@ -113,8 +117,8 @@ def code(draw, box, lines: list[str], mark: str = "", bg: str = "", ink: str = I
         y += 22
 
 
-def chart(spec: dict, size: tuple[int, int]) -> Image.Image:
-    fig = jp.plot(spec, frames.load("sales"))
+def chart(spec: dict, df, size: tuple[int, int]) -> Image.Image:
+    fig = jp.plot(spec, df)
     fig.set_size_inches(size[0] / 100, size[1] / 100)
     buffer = io.BytesIO()
     fig.savefig(buffer, format="png", dpi=100)
@@ -124,14 +128,14 @@ def chart(spec: dict, size: tuple[int, int]) -> Image.Image:
 
 def scenes() -> list[tuple[Image.Image, int]]:
     """Each frame and how long it stays, in milliseconds."""
-    request, first, second, errors = exchange()
+    request, df, first, second, errors = exchange()
     left, right = (24, 122, 424, 460), (440, 122, 836, 460)
     before, after = contract_lines(first), contract_lines(second)
     out = []
 
     image, draw = page(0, request)
     panel(draw, (24, 122, 836, 460), "The model gets the contract's rules and your columns")
-    columns = ", ".join(frames.load("sales").columns)
+    columns = ", ".join(df.columns)
     draw.text((40, 180), f"columns: {columns}", font=mono(15), fill=INK)
     draw.text((40, 216), "and answers with JSON, which is checked before anything is drawn.",
               font=font(16), fill=MUTED)
@@ -144,7 +148,7 @@ def scenes() -> list[tuple[Image.Image, int]]:
 
     image, draw = page(2, request)
     panel(draw, left, f"{MODEL} answers")
-    code(draw, left, before, '"field": "revenue"', RED_BG, RED)
+    code(draw, left, before, '"aggregate"', RED_BG, RED)
     panel(draw, right, "jp.validate(spec, df): nothing is drawn", RED)
     error = errors[0]
     y = 168
@@ -159,14 +163,14 @@ def scenes() -> list[tuple[Image.Image, int]]:
 
     image, draw = page(3, request)
     panel(draw, left, "Sent back the error, it corrects")
-    code(draw, left, after, '"aggregate"', GREEN_BG, GREEN)
+    code(draw, left, after, '"quantitative"', GREEN_BG, GREEN)
     panel(draw, right, "jp.validate(spec, df)", GREEN)
     draw.text((456, 172), "[]", font=mono(30), fill=GREEN)
     draw.text((456, 222), "No errors. Safe to draw.", font=font(16), fill=INK)
     out.append((image, 3000))
 
     image, draw = page(4, request)
-    drawn = chart(second, (900, 340))
+    drawn = chart(second, df, (900, 340))
     drawn.thumbnail((812, 350), Image.Resampling.LANCZOS)
     image.paste(drawn, ((SIZE[0] - drawn.width) // 2, 112))
     out.append((image, 4500))
