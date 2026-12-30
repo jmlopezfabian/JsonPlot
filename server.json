@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jmlopezfabian/jsonplot",
+  "title": "JsonPlot",
+  "description": "Chart local CSV, Parquet and JSON files from a validated JSON contract, with no generated code.",
+  "version": "0.3.0",
+  "websiteUrl": "https://jmlopezfabian.github.io/JsonPlot/mcp/",
+  "repository": {
+    "url": "https://github.com/jmlopezfabian/JsonPlot",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "jsonplot",
+      "version": "0.3.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        { "type": "named", "name": "--with", "value": "mcp>=2.1" },
+        { "type": "named", "name": "--with", "value": "pyarrow>=17" }
+      ],
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" },
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "Directory the server may read data files from",
+          "format": "filepath",
+          "isRequired": true,
+          "isRepeated": true
+        }
+      ]
+    }
+  ]
+}
