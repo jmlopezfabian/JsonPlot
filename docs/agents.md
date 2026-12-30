@@ -18,7 +18,8 @@ capability table, the `Literal`s in the models, the installed renderers, the
 palettes, the dialect's alias tables. Not one line of it is transcribed, so it
 cannot describe a version of the library that no longer exists.
 
-Read it: [The contract](CONTRACT.md).
+Read it: [The contract](CONTRACT.md). `docs/CONTRACT.md` in the repository is a
+committed snapshot of the same document.
 
 === "Narrow it"
 
@@ -31,7 +32,8 @@ Read it: [The contract](CONTRACT.md).
     while cutting down to these three costs 51 of 144 requests even with the
     column list kept: the document is redundant rather than padded. Sections:
     `overview`, `shape`, `types`, `channels`, `data`, `style`, `output`, `flat`,
-    `vega_lite`, `rules`, `example`.
+    `vega_lite`, `rules`, `example`. `agent.context(df, sections=...)` takes the
+    same names.
 
 === "Machine-readable"
 
@@ -104,6 +106,17 @@ result.history   # the errors from each attempt
 `fix(spec, errors)` receives the contract that failed and the errors already
 serialized to dicts, ready to drop into a prompt, and returns the next contract.
 
+One exchange recorded by the eval: asked for "Revenue per day.",
+`qwen2.5:7b-instruct` left out the aggregation, got `AGGREGATE_REQUIRED` back and
+answered with this, which validates:
+
+```json
+{"viz_type": "line",
+ "encoding": {"x": {"field": "date", "type": "temporal"},
+              "y": {"field": "revenue", "type": "quantitative", "aggregate": "sum"}},
+ "style": {"title": "Revenue per day"}}
+```
+
 ## 4. Let it see the chart
 
 A contract can be valid and still draw labels on top of each other. `preview`
@@ -127,6 +140,27 @@ The image is at most 2000 px per side and 4 million pixels, whatever `figsize`
 and `dpi` say. The rest of `output` is ignored: nothing is written to
 `output.path`, the model does not have to ask for `base64`, and the background
 is opaque even with `transparent`.
+
+One example. This contract validates and cannot be read:
+
+```json
+{"viz_type": "bar", "x_axis": "date", "y_axis": "revenue", "group_by": "region",
+ "agg": "sum", "time_unit": "month", "title": "Revenue by month and region",
+ "annotate": true, "figsize": [4, 3]}
+```
+
+**Before**
+
+![A small bar chart where the value labels and the months overlap until they cannot be read](images/review_before.png)
+
+DeepSeek (`deepseek-flash`) looked at that one and answered with
+`"figsize": [16, 7]`, `"legend": "right"` and `"annotate": false`:
+
+**After**
+
+![The same data in a wider chart, with every month readable and the legend at the right](images/review_after.png)
+
+It is one example, not a benchmark.
 
 `repair` can ask for that look once the contract validates:
 
@@ -219,15 +253,17 @@ notebook, run against a local model and committed with its output:
 
 ## Does it work?
 
+Three models, and how to read the numbers: [Does the contract help?](evals.md)
+
 `uv run evals` puts 144 natural-language requests, over three DataFrames,
 through a model and scores every contract that comes back. Every answer is
 recorded in `evals/runs/`, so without `--live` it replays them and needs no
 model.
 
 ```bash
-uv run evals                 # replay the recorded answers
+uv run evals --split readme core           # replay the recorded answers
 ollama serve &
-uv run evals --live          # ask qwen2.5:7b-instruct again
+uv run evals --split readme core --live    # ask qwen2.5:7b-instruct again
 ```
 
 | Prompt | Right chart | Valid contract |

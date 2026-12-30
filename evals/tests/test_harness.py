@@ -398,14 +398,20 @@ def test_the_gate_passes_when_the_recording_still_holds(monkeypatch, tmp_path, d
     assert cli.main([*GATE_ARGS, "--thresholds", str(floors)]) == 0
 
 
-# -- the promise in the README ----------------------------------------------
+# -- the published numbers ----------------------------------------------------
 
 
-def test_the_readme_table_is_what_the_recording_replays(capsys):
+def test_the_published_table_is_what_the_recording_replays(capsys):
     assert cli.main(["--quiet", "--metric", "right", "--split", "readme", "core"]) == 0
     # the table only: a run may also warn that its recording has gone stale,
     # which is the gate's business rather than this test's
     printed = capsys.readouterr().out
     table = "\n".join(line for line in printed.splitlines() if line.startswith("|"))
-    readme = (ROOT.parent / "README.md").read_text(encoding="utf-8")
-    assert table in readme, f"README.md no longer shows what `uv run evals` prints:\n{table}"
+    page = (ROOT.parent / "docs" / "evals.md").read_text(encoding="utf-8")
+    assert table in page, f"docs/evals.md no longer shows what `uv run evals` prints:\n{table}"
+    # the README quotes one model's row of it: bare, then with the briefing
+    cells = [c.strip() for c in table.splitlines()[2].split("|")]
+    bare, briefed = cells[2].split("/")[0], cells[4].split("/")
+    quoted = f"from {bare} to {briefed[0]} of {briefed[1]}"
+    readme = " ".join((ROOT.parent / "README.md").read_text(encoding="utf-8").split())
+    assert quoted in readme, f"README.md no longer says {quoted!r}"
