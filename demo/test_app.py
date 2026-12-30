@@ -173,6 +173,21 @@ def test_model_path_openai_compatible(app, monkeypatch):
     assert fake.calls[0]["messages"][0]["role"] == "system"
 
 
+def test_model_path_gemini(app, monkeypatch):
+    fake = Fake(json.dumps(GOOD))
+    monkeypatch.setattr(openai, "OpenAI", fake)
+    app.radio[1].set_value(core.GEMINI).run()
+    assert "improve its products" in " ".join(c.value for c in app.caption)
+    ask(app)
+    assert not app.exception and images(app)
+    assert fake.built[0]["base_url"].startswith("https://generativelanguage.googleapis.com/")
+    assert fake.calls[0]["model"] == core.GEMINI_MODEL
+
+
+def test_a_wrong_gemini_key_is_named_as_a_possible_cause():
+    assert "API key" in core.why(SimpleNamespace(status_code=400))
+
+
 def test_a_key_does_not_follow_to_another_provider(app):
     next(t for t in app.text_input if t.label == "API key").input(SECRET).run()
     app.radio[1].set_value("OpenAI-compatible").run()

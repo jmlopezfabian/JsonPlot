@@ -83,12 +83,18 @@ with st.sidebar:
                  "Kept in memory for your session only.")
 
     st.header("Model (optional)")
-    kind = st.radio("Provider", [core.ANTHROPIC, "OpenAI-compatible"])
+    kind = st.radio("Provider", [core.ANTHROPIC, core.GEMINI, "OpenAI-compatible"])
     if kind == core.ANTHROPIC:
         provider = core.ANTHROPIC
         default_model, placeholder = core.ANTHROPIC_MODEL, ""
+    elif kind == core.GEMINI:
+        provider = core.GEMINI
+        default_model, placeholder = core.GEMINI_MODEL, ""
+        st.caption("Google has a free tier: get a key in "
+                   "[AI Studio](https://aistudio.google.com/apikey). It uses free-tier "
+                   "content to improve its products, so do not use it with private data.")
     else:
-        provider = st.selectbox("Endpoint", list(core.COMPATIBLE))
+        provider = st.selectbox("Endpoint", [p for p in core.COMPATIBLE if p != core.GEMINI])
         default_model, placeholder = "", "a model ID from this provider"
     # one box per provider, so a key is never sent to a different company
     key = st.text_input("API key", type="password", key=f"key_{provider}",

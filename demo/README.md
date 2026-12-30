@@ -2,7 +2,8 @@
 
 A Streamlit app to try [JsonPlot](https://github.com/jmlopezfabian/JsonPlot) in the browser.
 It works without an API key (prepared contracts and an editor). With the visitor's own key,
-Anthropic or an OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq) writes the contract.
+Anthropic, Gemini (which has a free tier) or an OpenAI-compatible endpoint (OpenAI, OpenRouter,
+Groq) writes the contract.
 
 ## Deploy on Streamlit Community Cloud
 
@@ -41,4 +42,4 @@ The tests use fake model clients and need no key or network.
 - Uploads are limited to 2 MB, 20,000 rows and 40 columns, and stay in memory.
 - A contract's `output` settings are dropped, so it cannot write a file, and `figsize` is
   bounded.
-- OpenAI-style requests go only to the three hosts listed in `demo_core.py`.
+- OpenAI-style requests go only to the hosts listed in `demo_core.py`.

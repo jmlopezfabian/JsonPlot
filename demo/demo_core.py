@@ -37,11 +37,15 @@ MAX_QUESTION = 1_000
 ANTHROPIC = "Anthropic"
 ANTHROPIC_MODEL = "claude-haiku-5-5"
 ANTHROPIC_URL = "https://api.anthropic.com"
+GEMINI = "Gemini"
+#: stable, and in Gemini's free tier
+GEMINI_MODEL = "gemini-3.8-flash"
 #: the only hosts the server will ever send an OpenAI-style request to
 COMPATIBLE = {
     "OpenAI": "https://api.openai.com/v1",
     "OpenRouter": "https://openrouter.ai/api/v1",
     "Groq": "https://api.groq.com/openai/v1",
+    GEMINI: "https://generativelanguage.googleapis.com/v1beta/openai/",
 }
 
 #: pyplot is global state and every visitor runs on a thread of the same process
@@ -297,7 +301,8 @@ def why(error: Exception) -> str:
     if status == 429:
         return "The provider says the key is out of quota or sending too fast."
     if status == 400:
-        return "The provider rejected the request. Check the model ID and your credit."
+        # Gemini answers 400, not 401, to a wrong key
+        return "The provider rejected the request. Check the API key, model ID and credit."
     if isinstance(status, int):
         return f"The provider answered with an error (HTTP {status}). Try again."
     return "The model call failed. Check the provider, key and model, then try again."
