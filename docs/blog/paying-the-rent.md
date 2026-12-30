@@ -2,8 +2,8 @@
 
 !!! note "Measured on jsonplot 0.1"
 
-    Every number here is dataset v1 and the 0.1 briefing. Version 0.2 changed
-    both; the current table is in the README.
+    Every number here is dataset v1 and the 0.1 briefing, except in
+    [Since then](#since-then). Version 0.2 changed both.
 
 This README used to say that a 7B model wrote 6 of 12 chart contracts correctly
 from the column names alone, 11 of 12 once it was handed the generated contract,
@@ -234,18 +234,53 @@ model can read, and it fixes most of them: 68 → 77, where before the fix it wa
 - **A number you cannot trace back to the exact prompt that produced it is not a
   measurement.** It is a claim with a citation to nothing.
 
+## Since then
+
+jsonplot 0.2 changed the briefing and the dataset, so these numbers do not
+compare one to one with the ones above. Dataset v2 has the same 144 requests,
+word for word, but two of them stopped being impossible when the library gained
+heatmaps and second axes: 15 cannot be drawn now, not 17. The same three models,
+replayed from the v2 recordings:
+
+| model | columns only | Vega-Lite | briefing | +repair |
+| --- | ---: | ---: | ---: | ---: |
+| `qwen2.5:7b-instruct` | 28 | 39 | 79 | 89 |
+| `gemma4:e4b` | 25 | 18 | 86 | 84 |
+| `llama3.2:3b` | 15 | 15 | 40 | 39 |
+
+<small>Right outcomes out of 144: the chart that was asked for, or a rejection
+where nothing could be drawn. Valid contracts, in the same order: 51/43/98/123,
+36/4/115/134, 0/0/107/113.</small>
+
+A contract that validates is still not a chart that is right. With the briefing,
+79 of the 107 contracts from `llama3.2:3b` that pass the validator are the wrong
+outcome. One repair round takes `gemma4:e4b` from 115 valid contracts to 134 and
+from 86 right outcomes to 84. Part of that is the old problem with refusals: of
+the 15 requests that cannot be drawn, it rejects 10 before the repair round and
+1 after it.
+
+The ablation has not been run again. It is a result about the 0.1 briefing on
+dataset v1, and says nothing measured about the current one.
+
 ## Reproducing this
 
 ```bash
-uv run evals                  # replay the recorded answers — no model needed
-uv run evals ablation         # the table above
+# the table in "Since then"
+uv run evals run --split readme core \
+    --model qwen2.5:7b-instruct gemma4:e4b llama3.2:3b
+uv run evals ablation         # the v1 ablation
 uv run evals gate             # what CI fails on
 ```
 
-Every answer is committed under `evals/runs/`. The dataset, the gold contracts
-and the scoring are in `evals/`.
+Every answer is committed under `evals/runs/`, so none of this calls a model.
+The dataset, the gold contracts and the scoring are in `evals/`.
 
-<small>qwen2.5:7b-instruct via Ollama, temperature 0, 144 requests over three
+The v1 recordings are scored by the code as it is now, so a replay is not exactly
+the post: the ablation's baseline comes out at 67 right rather than 68, its other
+rows move by a few requests, and its character counts are those of today's
+briefing. The repair round on v1 no longer replays.
+
+<small>The ablation: qwen2.5:7b-instruct via Ollama, temperature 0, 144 requests over three
 DataFrames, single run per condition. One model and one domain: a section that
 this eval cannot distinguish from noise may well matter for a different model,
 or for requests this dataset under-samples. "Noise" here means "not shown to
