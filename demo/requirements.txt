@@ -1,0 +1,5 @@
+# What Streamlit Community Cloud installs. All from PyPI, never from this checkout.
+jsonplot[seaborn]==0.2.0
+streamlit==1.69.0
+anthropic==2.25.0
+openai==3.76.1
