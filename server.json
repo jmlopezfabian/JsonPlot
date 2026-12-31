@@ -3,7 +3,7 @@
   "name": "io.github.jmlopezfabian/jsonplot",
   "title": "JsonPlot",
   "description": "Chart local CSV, Parquet and JSON files from a validated JSON contract, with no generated code.",
-  "version": "0.3.0",
+  "version": "0.0.0",
   "websiteUrl": "https://jmlopezfabian.github.io/JsonPlot/mcp/",
   "repository": {
     "url": "https://github.com/jmlopezfabian/JsonPlot",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "jsonplot",
-      "version": "0.3.0",
+      "version": "0.0.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

@@ -6,6 +6,11 @@ name: publish
 # job holding the credential only uploads them — it checks out nothing and runs
 # no code from the repository. Actions are pinned to a commit, because a tag or a
 # branch can be moved to other code.
+#
+# Once PyPI has the version, `mcp-registry` updates the listing in the MCP
+# registry, with OIDC again. It comes last and nothing depends on it, so its
+# failure leaves PyPI as it was: use "Re-run failed jobs" to repeat it alone.
+# ("Re-run all jobs" would stop at PyPI, which refuses a version it already has.)
 on:
   release:
     types: [published]
@@ -45,6 +50,16 @@ jobs:
             exit 1
           fi
 
+      - name: Write the version into server.json
+        # the committed file says 0.0.0, so there is no second version to bump.
+        # Done here because the job that publishes it checks nothing out
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir registry
+          jq --arg v "${TAG#v}" '.version = $v | .packages[].version = $v' \
+            server.json > registry/server.json
+
       - name: The built wheel must import
         run: uv run --isolated --no-project --with dist/*.whl python -c "import jsonplot"
 
@@ -52,6 +67,12 @@ jobs:
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: server-json
+          path: registry/server.json
           if-no-files-found: error
 
   publish:
@@ -69,3 +90,55 @@ jobs:
           path: dist/
 
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
+
+  mcp-registry:
+    needs: publish
+    # the registry would offer a release candidate as the latest version
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+    env:
+      # To upgrade, change both: the checksum is the linux_amd64 line of the
+      # release's registry_<version>_checksums.txt
+      MCP_PUBLISHER_VERSION: "1.8.63"
+      MCP_PUBLISHER_SHA256: f941fe70294f400d98705b584c889d68172409eca22b392cc1e0a59eaf2ae043
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: server-json
+
+      - name: Install mcp-publisher
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --location --silent --show-error --retry 3 --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v$MCP_PUBLISHER_VERSION/$archive"
+          echo "$MCP_PUBLISHER_SHA256  $archive" | sha256sum --check --strict
+          tar xzf "$archive" mcp-publisher
+
+      - name: Wait until PyPI serves the version
+        # the registry reads this same URL. The one without the version is
+        # cached, and can keep answering with the previous release
+        run: |
+          set -o pipefail
+          version="$(jq -r .version server.json)"
+          url="https://pypi.org/pypi/jsonplot/$version/json"
+          deadline=$((SECONDS + 600))
+          until curl --fail --silent --show-error --max-time 10 "$url" |
+                jq -e --arg v "$version" '.info.version == $v and (.urls | length > 0)' > /dev/null
+          do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::PyPI does not serve jsonplot $version after 10 minutes; re-run this job"
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Log in to the MCP registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish to the MCP registry
+        # --skip-existing makes a re-run succeed when the registry already holds
+        # this version with the same content; different content still fails
+        run: ./mcp-publisher publish --skip-existing server.json
