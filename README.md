@@ -6,6 +6,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/jsonplot)](https://pypi.org/project/jsonplot/)
 [![Tests](https://github.com/jmlopezfabian/JsonPlot/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jmlopezfabian/JsonPlot/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/pypi/l/jsonplot)](https://github.com/jmlopezfabian/JsonPlot/blob/main/LICENSE)
+[![JsonPlot on Glama](https://glama.ai/mcp/servers/jmlopezfabian/JsonPlot/badges/score.svg)](https://glama.ai/mcp/servers/jmlopezfabian/JsonPlot)
 
 **Let an LLM chart your DataFrame without executing the code it writes.** The
 model writes a JSON contract; JsonPlot validates it against your data and draws
